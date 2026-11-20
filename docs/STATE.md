@@ -19,7 +19,7 @@ AGENTS.md ## Unattended. Holiday ended 2026-11-13 (Merlin: "holiday mode is over
 12. [done 2026-11-17] Homebrew: tap live (merlinkraemer/homebrew-prunr, CI green), brew line live on the download page (3c127f6) - cask auto-bumps hourly from the latest release (tap bump.yml) - branch: none
 
 13. [done 2026-11-18, Merlin "Yes, deploy it"] Brew installs counted separately: prunr-web pinned brew redirect deployed (Vercel CLI), cask downloads through it; each tap CI run adds 3 brew counts, a real install about 1 - branch: none
-14. Download stats 401: DOWNLOAD_STATS_TOKEN is a Vercel "sensitive" var, so vercel env run/pull gives callers an empty token; stats were never blind (FEEDBACK_AGENT_TOKEN works: 22 downloads all time) - rec: callers use FEEDBACK_AGENT_TOKEN, no rotation; or you re-create DOWNLOAD_STATS_TOKEN as non-sensitive in the Vercel dashboard - branch: none
+14. [done 2026-11-20, Merlin "Yes, rotate it"] Download stats 401: DOWNLOAD_STATS_TOKEN rotated: new value in BWS (box secret DOWNLOAD_STATS_TOKEN, pinned on dev + Mac) and Vercel prunr-web production, redeployed; stats call returns 200 (26 downloads all time) - branch: none
 
 ## Run
 status: stopped 2026-11-13 (holiday over) · ran since 2026-10-30 10:15 · cap 2 workers · autonomy loose (Merlin 10-30: land green non-UI work on local main; never push, no beta/release)
