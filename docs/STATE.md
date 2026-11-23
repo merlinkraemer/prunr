@@ -14,7 +14,12 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 ## Waiting on Merlin
 1. Tester feedback: still 1 item (2026-10-28, positive), nothing on alpha.25 yet (checked 11-23) - rec: recheck weekly - branch: none
 2. Background reconciliation + watcher pre-arm still gated on Full Disk Access; access loss after a scan would show skipped folders as a big shrink - rec: decide after beta feedback - branch: none
-3. Security review 2026-11-23 (~/dev/pm/reviews/2026-11-23-security-prunr.md): no secrets in repo or history; 1 medium (public default feedback token in website/api/feedback.js, spam/Brevo cost only), rest low/info (personal paths, tailnet name in docs, non-timing-safe compare, GitHub secret scanning off) - rec: fix the medium + enable secret scanning as one small branch; accept the history items - branch: sec-review-2026-11-23 (report only)
+3. Security review 2026-11-23 (~/dev/pm/reviews/2026-11-23-security-prunr.md, repo is public): no secrets in repo or history. Not fixed, per Merlin 11-23 "no fixes should run now":
+   a. medium: hardcoded default feedback token in website/api/feedback.js:9 (anyone can post feedback, spam/Brevo cost only)
+   b. low: tailnet hostname in docs/STATE.md and docs/journal.md on origin/main
+   c. low: real home paths/username in MainViewModel.swift:315, docs/cpu-leak-analysis-2026-06-15.md, docs/real-data-harness.md
+   d. low/info: non-timing-safe token compare, GitHub secret scanning off, release.yml input interpolation
+   - rec: one small branch for a, c and secret scanning when Merlin says go; accept history - branch: none (report only)
 4. Local main is 2 docs commits ahead of origin (c6d1e3a token rotation, 65ff5c4 CLAUDE.md stub); review says trim secret-store details from them before the next main push - rec: trim at next push - branch: main
 5. Stale worktrees/branches: Q6, Q9 (2026-10-30) worktrees, sec-review worktree, ~40 merged drain/* branches from 10-30 to 11-17 - rec: remove worktrees after a dirt check, keep branch refs - branch: none
 
