@@ -356,3 +356,4 @@
 2026-11-23 04:18 orch-worker SEC-prunr cost: $0.4020 (sonnet) — ✅ **Done** - Report written to `~/dev/pm/reviews/2026-11-23-security-prunr.md`. - No secrets in the repo, its history, or the tap. The old stats token never lan [branch sec-review-2026-11-23]
 2026-11-23 04:24 orchestrator state: STATE.md refreshed per PM state check (Merlin 11-23); Run section dropped (stopped 11-13), done items moved out, security review + stale worktrees added to Waiting; feedback rechecked: still 1 item
 2026-11-23 04:25 orchestrator state: security review findings noted in Waiting item 3/4, no fixes (Merlin via PM 11-23 'send them to note into state no fixes should run now directly')
+2026-11-23 04:29 orchestrator cleanup: Merlin 'cleanup yes go'; removed worktrees Q6, Q9, sec-review (clean, merged) + leftover test-log dir; git branch -d on 146 merged branches; 7 unmerged kept

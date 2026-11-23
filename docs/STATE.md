@@ -21,7 +21,7 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
    d. low/info: non-timing-safe token compare, GitHub secret scanning off, release.yml input interpolation
    - rec: one small branch for a, c and secret scanning when Merlin says go; accept history - branch: none (report only)
 4. Local main is 2 docs commits ahead of origin (c6d1e3a token rotation, 65ff5c4 CLAUDE.md stub); review says trim secret-store details from them before the next main push - rec: trim at next push - branch: main
-5. Stale worktrees/branches: Q6, Q9 (2026-10-30) worktrees, sec-review worktree, ~40 merged drain/* branches from 10-30 to 11-17 - rec: remove worktrees after a dirt check, keep branch refs - branch: none
+5. [done 2026-11-23, Merlin "cleanup yes go"] Removed 3 clean worktrees + old test-log dir, deleted 146 branches already merged into main. Kept 7 unmerged: backup/main-before-rebase, chore/social-gif(-v2), drain/O51, feat/beta-polish-7-10-11, feat/brew-download (superseded landing caption), feat/demo-mode - rec: keep - branch: none
 
 ## Done recently (details in journal)
 - 11-17 review build landed + alpha.25 build 26 shipped (core screen, DB shrink, pulse, low-disk alert).
