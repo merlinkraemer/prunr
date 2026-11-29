@@ -374,3 +374,4 @@
 2026-11-29 11:50 orchestrator header: Merlin: icons inconsistent between drill-down levels -> place contents use Finder icons too (5d21769), Mac test green, installed
 2026-11-29 12:00 orchestrator release: Merlin 'Land + ship alpha.27'; ff main to dc632f2, pushed; Release run 46259097591 green: v0.1.5-alpha.27 build 28, appcast 28; tap bump dispatched
 2026-11-29 12:20 orchestrator mockups: Merlin 'do the mockups'; open-labels-1129.html on review page :4189 (A/B/C x3, recs A1 B1 C1) + Categories cache fix proposal; no app code
+2026-11-29 12:35 orchestrator mockups: Merlin 'a dont care, keep it; B1 Rename both, C2 Path as caption, nicely cut path (middle)'; mockup updated, build waits on go
