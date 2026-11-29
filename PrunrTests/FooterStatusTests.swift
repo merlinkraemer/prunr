@@ -25,7 +25,7 @@ final class FooterStatusTests: PrunrTestCase {
             isRefreshing: true, foldersNotReadable: true, updateAvailable: true, groupDay: day, preview: .sample, updatedAt: updated
         ), .refreshing)
         XCTAssertEqual(FooterStatus.resolve(
-            foldersNotReadable: true, updateAvailable: true, groupDay: day, preview: .sample, updatedAt: updated
+            foldersNotReadable: true, updateAvailable: true, preview: .sample, updatedAt: updated
         ), .foldersNotReadable)
         XCTAssertEqual(FooterStatus.resolve(
             updateAvailable: true, groupDay: day, preview: .sample, updatedAt: updated
@@ -34,6 +34,29 @@ final class FooterStatusTests: PrunrTestCase {
         XCTAssertEqual(FooterStatus.resolve(preview: .sample, updatedAt: updated), .preview(.sample))
         XCTAssertEqual(FooterStatus.resolve(updatedAt: updated), .updated(updated))
         XCTAssertEqual(FooterStatus.resolve(), .none)
+    }
+
+    func testOpenGroupShowsItsDayInsteadOfFoldersNotReadable() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let day = now.addingTimeInterval(-3 * 86_400)
+        let updated = now.addingTimeInterval(-120)
+
+        let drilled = FooterStatus.resolve(foldersNotReadable: true, groupDay: day, updatedAt: updated)
+        XCTAssertEqual(drilled, .groupDay(day))
+        XCTAssertEqual(drilled.text(now: now, calendar: utc), EpisodeBuilder.dayLabel(for: day, calendar: utc))
+        XCTAssertEqual(
+            FooterStatus.resolve(foldersNotReadable: true, updatedAt: updated),
+            .foldersNotReadable
+        )
+        XCTAssertEqual(
+            FooterStatus.resolve(isRefreshing: true, foldersNotReadable: true, groupDay: day),
+            .refreshing
+        )
+        XCTAssertEqual(
+            FooterStatus.resolve(foldersNotReadable: true, updateAvailable: true, groupDay: day),
+            .updateAvailable
+        )
     }
 
     func testTexts() {
