@@ -167,6 +167,18 @@ final class OwnerUnitsTests: PrunrTestCase {
         XCTAssertEqual(category("\(home)/Downloads/x.bin"), .downloads)
     }
 
+    func testBuildOutputHomeFoldersAreDeveloper() {
+        for path in ["\(home)/Builds/pad/out.bin", "\(home)/builds/pad/out.bin", "\(home)/Build/pad/out.bin"] {
+            XCTAssertEqual(category(path), .developer, path)
+            XCTAssertEqual(name(path).category, .developer, path)
+            XCTAssertEqual(name(path).owner, .category(.developer), path)
+            XCTAssertEqual(name(path).title, "pad", path)
+        }
+        XCTAssertEqual(key("\(home)/Builds/pad/out.bin"), "place|\(home)/Builds/pad")
+        XCTAssertEqual(key("\(home)/Builds/pad/dist/app.js"), "build-output|\(home)/Builds/pad/dist")
+        XCTAssertEqual(category("\(home)/Rebuilds/pad/out.bin"), .mediaAndDocuments)
+    }
+
     func testCategoryIsRenamedNotRecoded() {
         XCTAssertEqual(GrowthCategory.cachesAndSystem.displayName, "Apps & System")
         XCTAssertEqual(GrowthCategory.cachesAndSystem.rawValue, "cachesAndSystem")

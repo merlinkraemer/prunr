@@ -196,7 +196,8 @@ enum GrowthCategory: String, CaseIterable, Codable, Identifiable {
 
     /// Home folders whose content is developer work by convention.
     static let developerFolderNames: Set<String> = [
-        "dev", "projects", "code", "repos", "src", "workspace", "developer", "xcode", "android"
+        "dev", "projects", "code", "repos", "src", "workspace", "developer", "xcode", "android",
+        "builds", "build"
     ]
 
     static func subcategorize(path: String, home: String? = nil) -> GrowthSubcategory? {
