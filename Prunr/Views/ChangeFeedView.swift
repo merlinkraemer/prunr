@@ -232,7 +232,7 @@ struct ChangeGroupRows: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(group.episodesBySize) { episode in
-                ChangeRow(episode: episode, onOpen: onOpenPlace, onReveal: onReveal, showsDirection: true)
+                ChangeRow(episode: episode, onOpen: onOpenPlace, onReveal: onReveal)
             }
         }
         .padding(.top, 6)
