@@ -3,13 +3,13 @@
     <channel>
         <title>Prunr</title>
         <item>
-            <title>0.1.5-alpha.26</title>
-            <pubDate>Mon, 23 Nov 2026 07:32:09 +0000</pubDate>
-            <link>https://github.com/merlinkraemer/prunr/releases/tag/v0.1.5-alpha.26</link>
-            <sparkle:version>27</sparkle:version>
-            <sparkle:shortVersionString>0.1.5-alpha.26</sparkle:shortVersionString>
+            <title>0.1.5-alpha.27</title>
+            <pubDate>Sun, 29 Nov 2026 11:54:00 +0000</pubDate>
+            <link>https://github.com/merlinkraemer/prunr/releases/tag/v0.1.5-alpha.27</link>
+            <sparkle:version>28</sparkle:version>
+            <sparkle:shortVersionString>0.1.5-alpha.27</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/merlinkraemer/prunr/releases/download/v0.1.5-alpha.26/Prunr-0.1.5-alpha.26-build27-macos.zip" length="11154769" type="application/octet-stream" sparkle:edSignature="4IQ3l6JGjzIHzqAWmxXnCeTeCI9gqav0dB0KcYG9YwUm9ZFLGPSWt9CSJupFAf/+7wx9W9w3ZRDXuyKTwOBYCQ=="/>
+            <enclosure url="https://github.com/merlinkraemer/prunr/releases/download/v0.1.5-alpha.27/Prunr-0.1.5-alpha.27-build28-macos.zip" length="11157437" type="application/octet-stream" sparkle:edSignature="eyC5DFZSiwhQuuoJPqbhpJAquBjbgQw+Jb65xAhkr6ulKzhGHA1AVF4R+vIb9zK1+MIKWmb/JoP+Ap46qtztBw=="/>
         </item>
     </channel>
 </rss>
