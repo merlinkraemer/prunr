@@ -43,8 +43,8 @@ struct ChangeRow: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 FittingTitle(title: title, shortTitle: episode.shortTitle, font: .system(size: 13, weight: .medium), isDimmed: episode.isEstimated)
-                if let time {
-                    Text(time)
+                if let caption {
+                    Text(caption)
                         .font(.system(size: 11).monospacedDigit())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -65,7 +65,7 @@ struct ChangeRow: View {
             }
         }
         .padding(.horizontal, 12)
-        .frame(height: time == nil ? 34 : 44)
+        .frame(height: caption == nil ? 34 : 44)
         .background(ListRowHoverBackground(isHovering: opens && isHovering))
         .padding(.horizontal, 6)
         .contentShape(Rectangle())
@@ -75,10 +75,13 @@ struct ChangeRow: View {
 
     private var title: String { episode.title }
 
-    private var time: String? { EpisodeBuilder.timeCaption(for: episode, calendar: calendar) }
+    private var caption: String? {
+        EpisodeBuilder.timeCaption(for: episode, calendar: calendar)
+            ?? EpisodeBuilder.sinceCaption(buildingSince: episode.buildingSince, now: Date(), calendar: calendar)
+    }
 
     private var accessibilityText: String {
-        [title, time, spokenChangeAmount(episode.netBytes)].compactMap { $0 }.joined(separator: ", ")
+        [title, caption, spokenChangeAmount(episode.netBytes)].compactMap { $0 }.joined(separator: ", ")
     }
 }
 

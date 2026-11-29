@@ -25,8 +25,8 @@ struct ChangeGroupRow: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     FittingTitle(title: group.rowTitle, shortTitle: group.rowShortTitle, font: .system(size: 13, weight: .semibold), isDimmed: group.isEstimated)
-                    if let splitText {
-                        Text(splitText)
+                    if let subtitle {
+                        Text(subtitle)
                             .font(.system(size: 11).monospacedDigit())
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -56,7 +56,7 @@ struct ChangeGroupRow: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(group.rowTitle), \(spokenChangeAmount(group.netBytes))")
+        .accessibilityLabel([group.rowTitle, subtitle, spokenChangeAmount(group.netBytes)].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(accessibilityHint)
         .accessibilityAddTraits(.isButton)
         .pathContextMenu(resolvedSoleItemPath, onShowInFinder: onReveal)
@@ -67,6 +67,12 @@ struct ChangeGroupRow: View {
 
     private var splitText: String? {
         FeedPage.soloPlace(of: group) == nil ? group.splitText : nil
+    }
+
+    private var subtitle: String? {
+        let since = EpisodeBuilder.sinceCaption(buildingSince: group.buildingSince, now: Date(), calendar: .current)
+        let parts = [since, splitText].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private var accessibilityHint: String {

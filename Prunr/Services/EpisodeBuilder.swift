@@ -173,6 +173,8 @@ struct ChangeGroup: Identifiable, Equatable, Sendable {
         }
     }
 
+    var buildingSince: Date? { episodes.compactMap(\.buildingSince).min() }
+
     var splitText: String? {
         guard growthBytes > 0, shrinkBytes < 0 else { return nil }
         let up = formattedBytes(growthBytes)
@@ -675,6 +677,12 @@ enum EpisodeBuilder {
     static func timeCaption(for episode: ChangeEpisode, calendar: Calendar) -> String? {
         guard !episode.isApproximateTime, episode.buildingSince == nil else { return nil }
         return formatter("HH:mm", calendar: calendar).string(from: episode.time)
+    }
+
+    static func sinceCaption(buildingSince: Date?, now: Date, calendar: Calendar) -> String? {
+        guard let buildingSince,
+              buildingSince < GrowthJournalService.weekStart(now: now, calendar: calendar) else { return nil }
+        return "since \(dayLabel(for: buildingSince, calendar: calendar))"
     }
 
     /// "Nothing over 1 GB since 28 Sep".

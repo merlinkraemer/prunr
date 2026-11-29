@@ -1510,4 +1510,15 @@ final class EpisodeBuilderTests: XCTestCase {
         XCTAssertEqual(smaller.netBytes, 300 * Self.mb)
         XCTAssertEqual(smaller.label, "in 1 smaller change")
     }
+
+    func testSinceCaptionOnlyForRowsStartedBeforeTheWeek() {
+        let utc = calendar()
+        let now = date(2026, 11, 29, 15, 0, in: utc)
+        XCTAssertEqual(
+            EpisodeBuilder.sinceCaption(buildingSince: date(2026, 11, 20, 0, 0, in: utc), now: now, calendar: utc),
+            "since Fri 20 Nov"
+        )
+        XCTAssertNil(EpisodeBuilder.sinceCaption(buildingSince: date(2026, 11, 24, 0, 0, in: utc), now: now, calendar: utc))
+        XCTAssertNil(EpisodeBuilder.sinceCaption(buildingSince: nil, now: now, calendar: utc))
+    }
 }
