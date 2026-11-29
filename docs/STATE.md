@@ -20,11 +20,12 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
    c. low: real home paths/username in MainViewModel.swift:315, docs/cpu-leak-analysis-2026-06-15.md, docs/real-data-harness.md
    d. low/info: non-timing-safe token compare, GitHub secret scanning off, release.yml input interpolation
    - rec: one small branch for a, c and secret scanning when Merlin says go; accept history - branch: none (report only)
-4. Local main is 6 docs commits ahead of origin (token rotation, CLAUDE.md stub, STATE notes); trimmed and squashed 11-24, safe to push with the next main push - branch: main
+4. Local main is 9 commits ahead (docs + O54 fixes) of origin (token rotation, CLAUDE.md stub, STATE notes); trimmed and squashed 11-24, safe to push with the next main push - branch: main
 5. Unmerged branches (cleanup 11-24): chore/social-gif, chore/social-gif-v2, feat/demo-mode (keep, marketing tooling), drain/O51 (land? perf: resolve dir ids once per chunk, never Mac-tested on its own), feat/brew-download local+remote (drop, superseded by the live download page) - rec: drop feat/brew-download on your yes - branch: see list
-6. Screenshot review 11-29: 4 bugs fixed on branch drain/O54-20261129 (d0e9f7c, Fable worker, Merlin "Yes, fix branch"): smaller-changes tail math, ~/Builds as Developer, ~/Library/Caches dev-tool caches as Developer + app-bundle generic icon, footer shows the open day over "folders not readable". Mac test green 11-29 (xcodegen + all tests). Known gap: Categories page still counts those caches under Apps & System. Misleading items (scan-found rows unmarked, "This week" over 30-day list, Applications vs Apps & System, "Build files" without project) want mockups - rec: land O54 when Mac test is green - branch: drain/O54-20261129
+6. Screenshot review 11-29 follow-ups: Categories page still counts dev-tool caches under Apps & System (feed says Developer); misleading items want mockups (scan-found rows unmarked, "This week" over 30-day list, Applications vs Apps & System, "Build files" without project) - rec: mockup round when you want it - branch: none
 
 ## Done recently (details in journal)
+- 11-29 O54 landed on local main (not pushed): 4 review bugs fixed (smaller-changes tail, ~/Builds, dev caches + generic icon, footer day), Mac tests green
 - 11-24 cleanup: merged/patch-equivalent branches and worktrees removed (local 6 branches, remote main + feat/brew-download), stray May scratch files archived to .agent/; CI red since 11-17 was the committed Xcode project lagging new test files, fixed by the alpha.26 release commit
 - 11-23 alpha.26 build 27 shipped: automatic scans at background priority (fix for ~105% CPU during the daily full rescan); Sparkle, website and brew cask live
 - 11-17 review build landed + alpha.25 build 26 shipped (core screen, DB shrink, pulse, low-disk alert).

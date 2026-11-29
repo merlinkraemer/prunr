@@ -367,3 +367,4 @@
 2026-11-29 10:22 orch-worker O54 cost: $3.7940 (fable) — RESULT: 4 bugs fixed on `drain/O54-20261129`, head `d0e9f7c`, one commit per bug. Nothing was compiled or run; only a syntax parse (`swiftc -parse`) of all 13 c [branch drain/O54-20261129]
 2026-11-29 10:25 orchestrator O54 spawn+result: fable/high, 4 review bugs fixed on drain/O54-20261129 (d0e9f7c), mac test queued 20261129-102221 (Mac on battery 29%, waits)
 2026-11-29 10:40 orchestrator O54 mac test PASS (Merlin 'go without plugin now', drained on battery); waits on Merlin to land
+2026-11-29 10:50 orchestrator O54 landed: Merlin 'Land it'; cherry-picked 4 fixes onto local main (9d2a4b6..95bed3b), not pushed
