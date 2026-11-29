@@ -366,3 +366,4 @@
 2026-11-29 09:55 orchestrator R1129 review: Merlin screenshots of alpha.26; Fable worker ($2.16) + Gemini; 4 bugs, 4 misleading, logged in STATE item 6; no code changed
 2026-11-29 10:22 orch-worker O54 cost: $3.7940 (fable) — RESULT: 4 bugs fixed on `drain/O54-20261129`, head `d0e9f7c`, one commit per bug. Nothing was compiled or run; only a syntax parse (`swiftc -parse`) of all 13 c [branch drain/O54-20261129]
 2026-11-29 10:25 orchestrator O54 spawn+result: fable/high, 4 review bugs fixed on drain/O54-20261129 (d0e9f7c), mac test queued 20261129-102221 (Mac on battery 29%, waits)
+2026-11-29 10:40 orchestrator O54 mac test PASS (Merlin 'go without plugin now', drained on battery); waits on Merlin to land
