@@ -22,7 +22,8 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
    - rec: one small branch for a, c and secret scanning when Merlin says go; accept history - branch: none (report only)
 4. Local main is 9 commits ahead (docs + O54 fixes) of origin (token rotation, CLAUDE.md stub, STATE notes); trimmed and squashed 11-24, safe to push with the next main push - branch: main
 5. Unmerged branches (cleanup 11-24): chore/social-gif, chore/social-gif-v2, feat/demo-mode (keep, marketing tooling), drain/O51 (land? perf: resolve dir ids once per chunk, never Mac-tested on its own), feat/brew-download local+remote (drop, superseded by the live download page) - rec: drop feat/brew-download on your yes - branch: see list
-6. Screenshot review 11-29 follow-ups: Categories page still counts dev-tool caches under Apps & System (feed says Developer); misleading items want mockups (scan-found rows unmarked, "This week" over 30-day list, Applications vs Apps & System, "Build files" without project) - rec: mockup round when you want it - branch: none
+6. Branch fix/header-sum (67be22c, Mac test green, installed on the Mac 11-29 for Merlin's test): "ccache" name, "since <day>" caption on rows that started before this week (header stays this week's growth; rows-plus-tail header was tried and reverted, it broke trash moves). Still open: Categories page counts dev caches under Apps & System; mockups for scan-found rows, Applications vs Apps & System, "Build files" without project - rec: land + ship alpha.27 after Merlin's test - branch: fix/header-sum
+7. Mac tests quit Merlin's running Prunr (test host shares bundle id com.prunr.app) - rec: separate bundle id for the test host - branch: none
 
 ## Done recently (details in journal)
 - 11-29 O54 landed on local main (not pushed): 4 review bugs fixed (smaller-changes tail, ~/Builds, dev caches + generic icon, footer day), Mac tests green
