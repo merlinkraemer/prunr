@@ -6,7 +6,7 @@ _Updated: 2026-11-29 by orchestrator (on dev). Live state only, max ~80 lines. H
 Compass: not iced, design mode, alongside Pad/Bounce. Core screen settled 2026-10-11 and shipped in alpha.25 (docs/core-screen-episodes-prd-2026-10-11.md). Lens: growth as a sentence ("Since last week, 14 GB appeared: 9 in Xcode caches..."). Parked: website DMG vs App Store, price (~EUR 5.99 one-time).
 
 ## Ship target
-A stranger downloads the alpha (website or Homebrew) and gets a one-glance answer to "what grew". Current: alpha.26 build 27 live since 2026-11-23 (Sparkle, website, brew cask). Next done criterion: tester feedback on alpha.25/26 shows the core screen answers it, no new bugs.
+A stranger downloads the alpha (website or Homebrew) and gets a one-glance answer to "what grew". Current: alpha.27 build 28 live since 2026-11-29 (Sparkle, website, brew cask). Next done criterion: tester feedback on alpha.25-27 shows the core screen answers it, no new bugs.
 
 ## Rulebook
 AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, deploy or release without his go for that action.
@@ -20,12 +20,12 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
    c. low: real home paths/username in MainViewModel.swift:315, docs/cpu-leak-analysis-2026-06-15.md, docs/real-data-harness.md
    d. low/info: non-timing-safe token compare, GitHub secret scanning off, release.yml input interpolation
    - rec: one small branch for a, c and secret scanning when Merlin says go; accept history - branch: none (report only)
-4. Local main is 9 commits ahead (docs + O54 fixes) of origin (token rotation, CLAUDE.md stub, STATE notes); trimmed and squashed 11-24, safe to push with the next main push - branch: main
-5. Unmerged branches (cleanup 11-24): chore/social-gif, chore/social-gif-v2, feat/demo-mode (keep, marketing tooling), drain/O51 (land? perf: resolve dir ids once per chunk, never Mac-tested on its own), feat/brew-download local+remote (drop, superseded by the live download page) - rec: drop feat/brew-download on your yes - branch: see list
-6. Branch fix/header-sum (5d21769, Mac test green, installed on the Mac 11-29 for Merlin's test): "ccache" name, Finder icons on both drill-down levels (no up/down arrows), "since <day>" caption on rows that started before this week (header stays this week's growth; rows-plus-tail header was tried and reverted, it broke trash moves). Still open: Categories page counts dev caches under Apps & System; mockups for scan-found rows, Applications vs Apps & System, "Build files" without project - rec: land + ship alpha.27 after Merlin's test - branch: fix/header-sum
-7. Mac tests quit Merlin's running Prunr (test host shares bundle id com.prunr.app) - rec: separate bundle id for the test host - branch: none
+4. Unmerged branches (cleanup 11-24): chore/social-gif, chore/social-gif-v2, feat/demo-mode (keep, marketing tooling), drain/O51 (land? perf: resolve dir ids once per chunk, never Mac-tested on its own), feat/brew-download local+remote (drop, superseded by the live download page) - rec: drop feat/brew-download on your yes - branch: see list
+5. Still open after alpha.27: Categories page counts dev caches under Apps & System; mockups for scan-found rows, Applications vs Apps & System, "Build files" without project - rec: mockup round when you want it - branch: none
+6. Mac tests quit Merlin's running Prunr (test host shares bundle id com.prunr.app) - rec: separate bundle id for the test host - branch: none
 
 ## Done recently (details in journal)
+- 11-29 alpha.27 build 28 shipped: review fixes (smaller-changes tail, ~/Builds and dev caches as Developer, footer day), "since <day>" on older rows, Finder icons in drill-downs; Sparkle, website, brew cask live
 - 11-29 O54 landed on local main (not pushed): 4 review bugs fixed (smaller-changes tail, ~/Builds, dev caches + generic icon, footer day), Mac tests green
 - 11-24 cleanup: merged/patch-equivalent branches and worktrees removed (local 6 branches, remote main + feat/brew-download), stray May scratch files archived to .agent/; CI red since 11-17 was the committed Xcode project lagging new test files, fixed by the alpha.26 release commit
 - 11-23 alpha.26 build 27 shipped: automatic scans at background priority (fix for ~105% CPU during the daily full rescan); Sparkle, website and brew cask live

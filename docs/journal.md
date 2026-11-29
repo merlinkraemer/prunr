@@ -372,3 +372,4 @@
 2026-11-29 11:25 orchestrator header: Merlin 'fix your recs'; rows-plus-tail header failed 3 tests (trash move showed as shrink), reverted; Merlin 'your recs' -> 'since <day>' caption on rows started before the week; ccache name; fix/header-sum 67be22c Mac test green, installed
 2026-11-29 11:40 orchestrator header: Merlin: drill-down arrows redundant, use real icons -> 9d5a358 on fix/header-sum, Mac test green, installed
 2026-11-29 11:50 orchestrator header: Merlin: icons inconsistent between drill-down levels -> place contents use Finder icons too (5d21769), Mac test green, installed
+2026-11-29 12:00 orchestrator release: Merlin 'Land + ship alpha.27'; ff main to dc632f2, pushed; Release run 46259097591 green: v0.1.5-alpha.27 build 28, appcast 28; tap bump dispatched
