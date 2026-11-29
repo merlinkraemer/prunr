@@ -602,6 +602,7 @@ final class ChangeFeedStoreTests: PrunrTestCase {
                 XCTAssertEqual(self.rowKeys(feed), self.rowKeys(expected), "day \(day)")
                 XCTAssertEqual(feed.weekNetBytes, expected.weekNetBytes, "day \(day)")
                 XCTAssertEqual(feed.smallerChangeCount, expected.smallerChangeCount, "day \(day)")
+                XCTAssertEqual(feed.smallerChangeNetBytes, expected.smallerChangeNetBytes, "day \(day)")
 
                 let windowStart = EpisodeBuilder.windowStart(now: now, calendar: calendar)
                 for episode in previous where episode.day >= windowStart {
@@ -666,6 +667,7 @@ final class ChangeFeedStoreTests: PrunrTestCase {
             XCTAssertEqual(self.rowKeys(feed), self.rowKeys(expected))
             XCTAssertEqual(feed.weekNetBytes, expected.weekNetBytes)
             XCTAssertEqual(feed.smallerChangeCount, expected.smallerChangeCount)
+            XCTAssertEqual(feed.smallerChangeNetBytes, expected.smallerChangeNetBytes)
             XCTAssertFalse(expected.episodes.isEmpty)
 
             let remaining = try await DatabaseManager.shared.fetchChangeFeedInput(trackedPathIds: [trackedPathId])

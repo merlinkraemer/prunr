@@ -78,7 +78,7 @@ struct ChangeFeedRows: View {
     private let calendar = Calendar.current
 
     private var smallerChanges: SmallerChanges? {
-        feed.smallerChanges(now: now, calendar: calendar)
+        feed.smallerChanges
     }
 
     private var smallerChangesDay: Date? {

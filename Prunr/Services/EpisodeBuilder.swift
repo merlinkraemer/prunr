@@ -115,11 +115,10 @@ struct SmallerChanges: Equatable, Sendable {
     let count: Int
     let netBytes: Int64
 
-    init?(weekNetBytes: Int64, rowsNetBytes: Int64, count: Int) {
-        let remainder = weekNetBytes - rowsNetBytes
-        guard count > 0, remainder != 0 else { return nil }
+    init?(count: Int, netBytes: Int64) {
+        guard count > 0, netBytes != 0 else { return nil }
         self.count = count
-        netBytes = remainder
+        self.netBytes = netBytes
     }
 
     var label: String { "in \(count) smaller \(count == 1 ? "change" : "changes")" }
@@ -201,6 +200,7 @@ struct ChangeFeed: Equatable, Sendable {
     /// The newest change the watcher recorded; nil when it has seen none.
     var lastLiveChangeAt: Date?
     var smallerChangeCount = 0
+    var smallerChangeNetBytes: Int64 = 0
 
     static let empty = ChangeFeed(days: [], weekNetBytes: 0, watchingSince: nil)
 
@@ -226,10 +226,8 @@ struct ChangeFeed: Equatable, Sendable {
 
     var hasRows: Bool { !days.isEmpty }
 
-    func smallerChanges(now: Date, calendar: Calendar) -> SmallerChanges? {
-        let weekStart = GrowthJournalService.weekStart(now: now, calendar: calendar)
-        let rowsNet = episodes.filter { $0.day >= weekStart }.reduce(Int64(0)) { $0 + $1.netBytes }
-        return SmallerChanges(weekNetBytes: weekNetBytes, rowsNetBytes: rowsNet, count: smallerChangeCount)
+    var smallerChanges: SmallerChanges? {
+        SmallerChanges(count: smallerChangeCount, netBytes: smallerChangeNetBytes)
     }
 
     /// True when the list shows rows rebuilt from file dates, so it splits
@@ -406,11 +404,16 @@ struct RowCrossing: Sendable {
     let countStart: Date
 }
 
+struct PendingDay: Equatable, Sendable {
+    let day: Date
+    let netBytes: Int64
+}
+
 struct PlaceFold: Sendable {
     let state: PlaceCount
     let crossings: [RowCrossing]
     /// Days with a counted change since the last crossing.
-    let pendingDays: [Date]
+    let pendingDays: [PendingDay]
 }
 
 /// Turns journal slots into rows. Pure: no I/O, no database, no actor.
@@ -483,6 +486,7 @@ enum EpisodeBuilder {
 
         var weekNet: Int64 = 0
         var smallerChangeCount = 0
+        var smallerChangeNet: Int64 = 0
         var rowsByDay: [Date: [ChangeEpisode]] = [:]
 
         for (identity, placeSlots) in Dictionary(grouping: slots, by: \.unitKey) {
@@ -507,7 +511,13 @@ enum EpisodeBuilder {
                 )
                 rowsByDay[crossing.day, default: []].append(episode)
             }
-            smallerChangeCount += folded.pendingDays.filter { $0 >= weekStart }.count
+            let pendingWeekNet = folded.pendingDays
+                .filter { $0.day >= weekStart }
+                .reduce(Int64(0)) { $0 + $1.netBytes }
+            if pendingWeekNet != 0 {
+                smallerChangeCount += 1
+                smallerChangeNet += pendingWeekNet
+            }
         }
 
         let days = rowsByDay
@@ -520,7 +530,8 @@ enum EpisodeBuilder {
             watchingSince: watchingSince,
             hasFileHistory: shownSlots.contains { $0.source == .files },
             lastLiveChangeAt: shownSlots.filter { $0.source == .watch }.map(\.firstAt).max(),
-            smallerChangeCount: smallerChangeCount
+            smallerChangeCount: smallerChangeCount,
+            smallerChangeNetBytes: smallerChangeNet
         ).resolvingOwners(with: catalog)
     }
 
@@ -535,7 +546,7 @@ enum EpisodeBuilder {
     ) -> PlaceFold {
         var state = carry ?? PlaceCount()
         var crossings: [RowCrossing] = []
-        var pendingDays: [Date] = []
+        var pendingDays: [PendingDay] = []
 
         for (day, daySlots) in days.sorted(by: { $0.key < $1.key }) {
             let dayNet = daySlots.reduce(Int64(0)) { $0 + $1.netBytes }
@@ -550,7 +561,7 @@ enum EpisodeBuilder {
             state.count += counted
             state.gross += daySlots.reduce(Int64(0)) { $0 + $1.grossBytes }
             state.lastActiveDay = day
-            pendingDays.append(day)
+            pendingDays.append(PendingDay(day: day, netBytes: counted))
             if state.count == 0 {
                 state.countStart = nil
                 state.gross = 0

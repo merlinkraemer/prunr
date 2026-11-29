@@ -1411,7 +1411,6 @@ final class EpisodeBuilderTests: XCTestCase {
 
     func testSmallerChangesFixtureShapedLikeTheMockup() throws {
         let utc = calendar()
-        let now = date(2026, 10, 27, 12, 0, in: utc)
         let day = date(2026, 10, 26, 10, 0, in: utc)
         let developer = developerEpisodes(day: day, calendar: utc)
         let others = [
@@ -1424,10 +1423,11 @@ final class EpisodeBuilderTests: XCTestCase {
             days: [ChangeFeedDay(day: utc.startOfDay(for: day), episodes: developer + others)],
             weekNetBytes: rowsNet - 2_600 * Self.mb,
             watchingSince: nil,
-            smallerChangeCount: 689
+            smallerChangeCount: 689,
+            smallerChangeNetBytes: -2_600 * Self.mb
         )
 
-        let smaller = try XCTUnwrap(feed.smallerChanges(now: now, calendar: utc))
+        let smaller = try XCTUnwrap(feed.smallerChanges)
         XCTAssertEqual(smaller.count, 689)
         XCTAssertEqual(smaller.netBytes, -2_600 * Self.mb)
         XCTAssertEqual(smaller.label, "in 689 smaller changes")
@@ -1436,7 +1436,6 @@ final class EpisodeBuilderTests: XCTestCase {
 
     func testSmallerChangesIsNilWhenRowsCoverTheHeader() {
         let utc = calendar()
-        let now = date(2026, 10, 27, 12, 0, in: utc)
         let day = date(2026, 10, 26, 10, 0, in: utc)
         let rows = [episode("a", .developer, 2 * Self.gb, at: day, calendar: utc)]
         let feed = ChangeFeed(
@@ -1446,8 +1445,8 @@ final class EpisodeBuilderTests: XCTestCase {
             smallerChangeCount: 3
         )
 
-        XCTAssertNil(feed.smallerChanges(now: now, calendar: utc))
-        XCTAssertNil(SmallerChanges(weekNetBytes: Self.gb, rowsNetBytes: 0, count: 0))
+        XCTAssertNil(feed.smallerChanges)
+        XCTAssertNil(SmallerChanges(count: 0, netBytes: Self.gb))
     }
 
     func testRowsPlusSmallerChangesEqualTheHeaderTotal() throws {
@@ -1463,11 +1462,52 @@ final class EpisodeBuilderTests: XCTestCase {
 
         let weekStart = GrowthJournalService.weekStart(now: now, calendar: utc)
         let rowsNet = feed.episodes.filter { $0.day >= weekStart }.reduce(Int64(0)) { $0 + $1.netBytes }
-        let smaller = try XCTUnwrap(feed.smallerChanges(now: now, calendar: utc))
+        let smaller = try XCTUnwrap(feed.smallerChanges)
 
-        XCTAssertEqual(smaller.count, 3)
+        XCTAssertEqual(smaller.count, 2)
         XCTAssertEqual(smaller.netBytes, 150 * Self.mb)
         XCTAssertEqual(rowsNet + smaller.netBytes, feed.weekNetBytes)
         XCTAssertEqual(WeeklyChange(.loaded(feed), now: now), .bytes(rowsNet + smaller.netBytes))
+    }
+
+    func testGrowthBeforeTheWeekThatCrossesInsideItStaysOutOfSmallerChanges() throws {
+        let utc = calendar()
+        let now = date(2026, 10, 11, 15, 0, in: utc)
+        let weekStart = GrowthJournalService.weekStart(now: now, calendar: utc)
+        let beforeWeek = date(2026, 10, 3, 10, 0, in: utc)
+        XCTAssertLessThan(beforeWeek, weekStart)
+
+        let feed = build([
+            slot(Self.project, at: beforeWeek, net: 600 * Self.mb, category: "developer"),
+            slot(Self.project, at: date(2026, 10, 7, 10, 0, in: utc), net: 600 * Self.mb, category: "developer"),
+            slot("place|/Users/tester/b", at: date(2026, 10, 4, 9, 0, in: utc), net: 400 * Self.mb, category: "developer"),
+            slot("place|/Users/tester/b", at: date(2026, 10, 8, 9, 0, in: utc), net: 300 * Self.mb, category: "developer")
+        ], now: now, calendar: utc)
+
+        let row = try XCTUnwrap(feed.episodes.first)
+        XCTAssertEqual(feed.episodes.count, 1)
+        XCTAssertEqual(row.netBytes, 1_200 * Self.mb)
+        XCTAssertEqual(feed.weekNetBytes, 900 * Self.mb)
+
+        let smaller = try XCTUnwrap(feed.smallerChanges)
+        XCTAssertEqual(smaller.count, 1)
+        XCTAssertEqual(smaller.netBytes, 300 * Self.mb)
+    }
+
+    func testSmallerChangesCountPlacesNotDays() throws {
+        let utc = calendar()
+        let now = date(2026, 10, 11, 15, 0, in: utc)
+        let feed = build([
+            slot("place|/Users/tester/b", at: date(2026, 10, 7, 9, 0, in: utc), net: 100 * Self.mb, category: "developer"),
+            slot("place|/Users/tester/b", at: date(2026, 10, 8, 9, 0, in: utc), net: 100 * Self.mb, category: "developer"),
+            slot("place|/Users/tester/b", at: date(2026, 10, 9, 9, 0, in: utc), net: 100 * Self.mb, category: "developer"),
+            slot("place|/Users/tester/c", at: date(2026, 10, 8, 9, 0, in: utc), net: 80 * Self.mb, category: "developer"),
+            slot("place|/Users/tester/c", at: date(2026, 10, 9, 9, 0, in: utc), net: -80 * Self.mb, category: "developer")
+        ], now: now, calendar: utc)
+
+        let smaller = try XCTUnwrap(feed.smallerChanges)
+        XCTAssertEqual(smaller.count, 1)
+        XCTAssertEqual(smaller.netBytes, 300 * Self.mb)
+        XCTAssertEqual(smaller.label, "in 1 smaller change")
     }
 }
