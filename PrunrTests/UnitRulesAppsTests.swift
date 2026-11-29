@@ -18,7 +18,6 @@ final class UnitRulesAppsTests: XCTestCase {
             ("\(lib)/Caches/com.apple.Safari/WebKitCache/x.db", "Safari · Cache"),
             ("\(lib)/Caches/com.spotify.client/Data/a", "Spotify · Cache"),
             ("\(lib)/Caches/com.acme.FooBar/x", "FooBar · Cache"),
-            ("\(lib)/Caches/Homebrew/downloads/a.tar.gz", "Homebrew · Cache"),
             ("\(lib)/Containers/com.apple.mail/Data/x", "Mail · App data"),
             ("\(lib)/Containers/com.acme.some-app/Data/x", "Some app · App data"),
             ("\(lib)/Group Containers/group.com.apple.notes/x", "Notes · Shared data"),

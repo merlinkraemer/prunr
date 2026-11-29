@@ -32,7 +32,7 @@ final class UnitIconResolver {
                     }
                     return NSWorkspace.shared.icon(forFile: entry.path)
                 },
-                genericApplicationIcon: { NSWorkspace.shared.icon(for: .application) }
+                genericApplicationIcon: { NSWorkspace.shared.icon(for: .applicationBundle) }
             )
         }
     }

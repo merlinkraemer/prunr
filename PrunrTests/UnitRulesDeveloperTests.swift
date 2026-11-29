@@ -136,6 +136,40 @@ final class UnitRulesDeveloperTests: XCTestCase {
         XCTAssertEqual(key("/Users/tester/.Trash/node_modules/x").kind, .trash)
     }
 
+    func testDeveloperToolCachesInLibraryCachesAreDeveloperPackageCaches() {
+        let caches = "/Users/tester/Library/Caches"
+        let cases: [(path: String, root: String, title: String)] = [
+            ("\(caches)/ccache/a/b/c.o", "\(caches)/ccache", "ccache cache"),
+            ("\(caches)/pip/http/a", "\(caches)/pip", "pip cache"),
+            ("\(caches)/go-build/ab/x-d", "\(caches)/go-build", "go-build cache"),
+            ("\(caches)/Homebrew/downloads/a.tar.gz", "\(caches)/Homebrew", "Homebrew cache")
+        ]
+        for entry in cases {
+            XCTAssertEqual(key(entry.path), UnitKey(kind: .library, rootPath: entry.root), entry.path)
+            let unit = name(entry.path)
+            XCTAssertEqual(unit.title, entry.title, entry.path)
+            XCTAssertEqual(unit.category, .developer, entry.path)
+            XCTAssertEqual(unit.owner, .category(.developer), entry.path)
+            XCTAssertEqual(unit.icon, .category, entry.path)
+            XCTAssertEqual(unit.title, name("/Users/tester/.cache/\(entry.root.dropFirst(caches.count + 1))/x").title, entry.path)
+        }
+    }
+
+    func testDeveloperToolCacheRowsGroupUnderDeveloper() {
+        let owner = AppCatalog.empty.resolve(name("/Users/tester/Library/Caches/pip/http/a").owner)
+        XCTAssertTrue(owner.isCategory)
+        XCTAssertEqual(owner.displayName, GrowthCategory.developer.displayName)
+        XCTAssertEqual(owner.icon, .category)
+    }
+
+    func testAppCachesInLibraryCachesKeepTheirAppOwner() {
+        let spotify = name("/Users/tester/Library/Caches/com.spotify.client/Data/x")
+        XCTAssertEqual(spotify.title, "Cache")
+        XCTAssertEqual(spotify.owner, .app(id: "com.spotify.client"))
+        XCTAssertEqual(name("/Users/tester/Library/Caches/Widgets/x").owner, .named("Widgets"))
+        XCTAssertEqual(name("/Users/tester/Library/Application Support/pip/x").owner, .named("pip"))
+    }
+
     func testBuildFolderDirectlyInADeveloperRootHasNoProjectName() {
         XCTAssertEqual(name("/Users/tester/dev/build/acme-1234/out.o").title, "Build files")
         XCTAssertEqual(name("/Users/tester/Developer/build/x/out.o").title, "Build files")

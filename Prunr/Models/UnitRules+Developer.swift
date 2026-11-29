@@ -3,7 +3,8 @@ import Foundation
 // Developer unit rules (slice s5): Xcode DerivedData / Archives / DeviceSupport /
 // CoreSimulator, Docker and Colima, the outermost node_modules, Python envs,
 // build output, .git, package caches (~/.npm, ~/.gradle, ~/.cargo, ~/.m2,
-// ~/.cache/<tool>) and model stores (~/.ollama/models, ~/.cache/huggingface).
+// ~/.cache/<tool>, ~/Library/Caches/<developer tool>) and model stores
+// (~/.ollama/models, ~/.cache/huggingface).
 //
 // How to add a rule:
 // - Declare its kind here: `extension UnitKind { static let xcodeBuild = UnitKind(rawValue: "xcode-build") }`.
@@ -38,7 +39,7 @@ extension UnitRules {
     /// `node_modules` inside `~/.cargo` is still a cargo folder.
     static let developer: [UnitRule] = [
         xcodeBuildRule, xcodeArchivesRule, xcodeDeviceSupportRule, xcodeSimulatorRule,
-        dockerRule, colimaRule, modelStoreRule, packageCacheRule,
+        dockerRule, colimaRule, modelStoreRule, packageCacheRule, libraryToolCacheRule,
         nodeModulesRule, pythonEnvRule, buildOutputRule, gitHistoryRule, toolRule
     ]
 
@@ -230,12 +231,31 @@ extension UnitRules {
                 return UnitName(title: title, category: .developer)
             }
             guard first == ".cache" else { return nil }
-            guard rel.count >= 2, let tool = UnitNamer.displayComponent(rel[1]) else {
-                return UnitName(title: "Cache files", category: .developer)
-            }
-            return UnitName(title: "\(tool) cache", category: .developer)
+            return toolCacheName(rel.count >= 2 ? rel[1] : nil)
         }
     )
+
+    static let libraryCacheTools: Set<String> = [
+        "ccache", "pip", "go-build", "homebrew", "pnpm", "yarn", "cocoapods", "pypoetry",
+        "node-gyp", "typescript", "deno", "electron", "ms-playwright", "cypress", "golangci-lint", "gopls"
+    ]
+
+    static let libraryToolCacheRule = UnitRule(
+        kind: .library,
+        name: { root in
+            guard let rel = root.relative, rel.count == 3,
+                  rel[0].lowercased() == "library", rel[1].lowercased() == "caches",
+                  libraryCacheTools.contains(rel[2].lowercased()) else { return nil }
+            return toolCacheName(rel[2])
+        }
+    )
+
+    private static func toolCacheName(_ folder: String?) -> UnitName {
+        guard let tool = folder.flatMap(UnitNamer.displayComponent) else {
+            return UnitName(title: "Cache files", category: .developer)
+        }
+        return UnitName(title: "\(tool) cache", category: .developer)
+    }
 
     // MARK: Project markers (outermost wins)
 
