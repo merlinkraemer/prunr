@@ -286,10 +286,14 @@ struct PlaceChangeRow: View {
 
     private func content(opens: Bool) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: symbol)
-                .font(.system(size: 14))
-                .foregroundStyle(change.isFolder && change.currentBytes != nil ? AnyShapeStyle(category.color) : AnyShapeStyle(.secondary))
-                .frame(width: 18, height: 18)
+            if let path = revealPath {
+                UnitIconTile(category: category, source: .file(path: path), size: 18)
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18, height: 18)
+            }
 
             Text(change.name)
                 .font(.system(size: 13, weight: .medium))
