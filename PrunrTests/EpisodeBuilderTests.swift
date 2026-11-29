@@ -1487,7 +1487,7 @@ final class EpisodeBuilderTests: XCTestCase {
         let row = try XCTUnwrap(feed.episodes.first)
         XCTAssertEqual(feed.episodes.count, 1)
         XCTAssertEqual(row.netBytes, 1_200 * Self.mb)
-        XCTAssertEqual(feed.weekNetBytes, 1_500 * Self.mb, "the header is the rows plus the smaller changes")
+        XCTAssertEqual(feed.weekNetBytes, 900 * Self.mb)
 
         let smaller = try XCTUnwrap(feed.smallerChanges)
         XCTAssertEqual(smaller.count, 1)

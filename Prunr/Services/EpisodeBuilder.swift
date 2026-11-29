@@ -484,6 +484,7 @@ enum EpisodeBuilder {
         let weekStart = GrowthJournalService.weekStart(now: now, calendar: calendar)
         let trashGrowth = trashGrowthBySlot(slots)
 
+        var weekNet: Int64 = 0
         var smallerChangeCount = 0
         var smallerChangeNet: Int64 = 0
         var rowsByDay: [Date: [ChangeEpisode]] = [:]
@@ -491,6 +492,9 @@ enum EpisodeBuilder {
         for (identity, placeSlots) in Dictionary(grouping: slots, by: \.unitKey) {
             let isTrashPlace = placeSlots.contains { isTrash($0) }
             let days = groupByRunStartDay(placeSlots, calendar: calendar)
+            for (day, daySlots) in days where day >= weekStart {
+                weekNet += daySlots.reduce(Int64(0)) { $0 + $1.netBytes }
+            }
 
             let folded = fold(carry: carries[identity], days: days, isTrashPlace: isTrashPlace)
             for crossing in folded.crossings where crossing.day >= oldestDay {
@@ -519,13 +523,10 @@ enum EpisodeBuilder {
         let days = rowsByDay
             .map { day, rows in ChangeFeedDay(day: day, episodes: rows.sorted(by: newestFirst)) }
             .sorted { $0.day > $1.day }
-        let weekRowsNet = days.filter { $0.day >= weekStart }
-            .flatMap(\.episodes)
-            .reduce(Int64(0)) { $0 + $1.netBytes }
         let shownSlots = slots.filter { $0.firstAt >= oldestDay }
         return ChangeFeed(
             days: days,
-            weekNetBytes: weekRowsNet + smallerChangeNet,
+            weekNetBytes: weekNet,
             watchingSince: watchingSince,
             hasFileHistory: shownSlots.contains { $0.source == .files },
             lastLiveChangeAt: shownSlots.filter { $0.source == .watch }.map(\.firstAt).max(),
