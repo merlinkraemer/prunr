@@ -139,7 +139,7 @@ final class UnitRulesDeveloperTests: XCTestCase {
     func testDeveloperToolCachesInLibraryCachesAreDeveloperPackageCaches() {
         let caches = "/Users/tester/Library/Caches"
         let cases: [(path: String, root: String, title: String)] = [
-            ("\(caches)/ccache/a/b/c.o", "\(caches)/ccache", "ccache cache"),
+            ("\(caches)/ccache/a/b/c.o", "\(caches)/ccache", "ccache"),
             ("\(caches)/pip/http/a", "\(caches)/pip", "pip cache"),
             ("\(caches)/go-build/ab/x-d", "\(caches)/go-build", "go-build cache"),
             ("\(caches)/Homebrew/downloads/a.tar.gz", "\(caches)/Homebrew", "Homebrew cache")

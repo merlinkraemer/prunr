@@ -254,7 +254,8 @@ extension UnitRules {
         guard let tool = folder.flatMap(UnitNamer.displayComponent) else {
             return UnitName(title: "Cache files", category: .developer)
         }
-        return UnitName(title: "\(tool) cache", category: .developer)
+        let title = tool.lowercased().hasSuffix("cache") ? tool : "\(tool) cache"
+        return UnitName(title: title, category: .developer)
     }
 
     // MARK: Project markers (outermost wins)
