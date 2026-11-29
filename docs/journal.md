@@ -368,3 +368,4 @@
 2026-11-29 10:25 orchestrator O54 spawn+result: fable/high, 4 review bugs fixed on drain/O54-20261129 (d0e9f7c), mac test queued 20261129-102221 (Mac on battery 29%, waits)
 2026-11-29 10:40 orchestrator O54 mac test PASS (Merlin 'go without plugin now', drained on battery); waits on Merlin to land
 2026-11-29 10:50 orchestrator O54 landed: Merlin 'Land it'; cherry-picked 4 fixes onto local main (9d2a4b6..95bed3b), not pushed
+2026-11-29 10:45 orchestrator O54: Merlin 'Push main' -> pushed 5e4ebb7..2feeb20; Merlin 'install on my mac first' -> mac-install of main 2feeb20 PASS; release after his test
