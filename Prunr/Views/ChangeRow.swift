@@ -39,6 +39,7 @@ struct ChangeRow: View {
                         .font(.system(size: 11).monospacedDigit())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .truncationMode(.middle)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -67,8 +68,10 @@ struct ChangeRow: View {
     private var title: String { episode.title }
 
     private var caption: String? {
-        EpisodeBuilder.timeCaption(for: episode, calendar: calendar)
+        let when = EpisodeBuilder.timeCaption(for: episode, calendar: calendar)
             ?? EpisodeBuilder.sinceCaption(buildingSince: episode.buildingSince, now: Date(), calendar: calendar)
+        let parts = [when, EpisodeBuilder.pathCaption(for: episode)].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private var accessibilityText: String {

@@ -666,6 +666,13 @@ enum EpisodeBuilder {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    /// Where an orphan "Build files" place sits, since its title names no
+    /// project: "~/dev/build". Nil for every other row.
+    static func pathCaption(for episode: ChangeEpisode, home: String = UnitResolver.defaultHome) -> String? {
+        guard episode.title == UnitRules.orphanBuildFilesTitle, let rootPath = episode.rootPath else { return nil }
+        return tildePath(rootPath, home: home)
+    }
+
     /// "/Users/alex/Library/Caches" → "~/Library/Caches".
     static func tildePath(_ path: String, home: String) -> String {
         guard path == home || path.hasPrefix(home + "/") else { return path }

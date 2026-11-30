@@ -326,7 +326,8 @@ extension UnitRules {
 
     static let nodeModulesRule = markerRule(.nodeModules, title: "node_modules", orphanTitle: "node_modules")
     static let pythonEnvRule = markerRule(.pythonEnv, title: "Python env", orphanTitle: "Python environments")
-    static let buildOutputRule = markerRule(.buildOutput, title: "Build files", orphanTitle: "Build files")
+    static let orphanBuildFilesTitle = "Build files"
+    static let buildOutputRule = markerRule(.buildOutput, title: "Build files", orphanTitle: orphanBuildFilesTitle)
     static let gitHistoryRule = markerRule(.gitHistory, title: "Git history", orphanTitle: "Git history")
 
     // MARK: Tool state in hidden home folders

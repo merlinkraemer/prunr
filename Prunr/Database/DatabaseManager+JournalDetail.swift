@@ -70,6 +70,7 @@ extension DatabaseManager {
     static let slimWorkingSetEntryMigrationIdentifier = "v30_slim_working_set_entry"
     static let pathDirsMigrationIdentifier = "v31_path_dirs"
     static let classificationCodesMigrationIdentifier = "v32_classification_codes"
+    static let developerToolCachesMigrationIdentifier = "v33_developer_tool_caches"
     static let workingSetKeySQL = "(SELECT key FROM workingSetTrackedPath WHERE trackedPathId = ?)"
     static let heavyMigrationIdentifiers = [
         slimWorkingSetEntryMigrationIdentifier,
@@ -263,6 +264,60 @@ extension DatabaseManager {
                 CREATE INDEX idx_pathClassification_category_subcategory_pathId
                 ON pathClassification(category, subcategory, pathId)
                 """)
+        }
+    }
+
+    /// Developer tool caches in ~/Library/Caches (ccache, pip, ...) move from
+    /// App data & Caches to Developer, as the change list already shows them.
+    /// The journal is kept; category totals and the drilldown index follow.
+    static func registerDeveloperToolCachesMigration(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration(developerToolCachesMigrationIdentifier) { db in
+            let toolFilters = UnitRules.libraryCacheTools.sorted().map { _ in "d.path LIKE ?" }.joined(separator: " OR ")
+            let toolArguments = UnitRules.libraryCacheTools.sorted().map { "%/Library/Caches/\($0)/%" }
+            let rows = try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT pc.pathId AS pathId, d.path || p.name AS path
+                    FROM dirs d
+                    CROSS JOIN paths p ON p.dirId = d.id
+                    CROSS JOIN pathClassification pc ON pc.pathId = p.id
+                    WHERE (\(toolFilters)) AND pc.category <> \(classificationCodeSQL)
+                    """,
+                arguments: StatementArguments(toolArguments + [GrowthCategory.developer.rawValue])
+            )
+            let update = try db.makeStatement(sql: """
+                UPDATE pathClassification
+                SET category = \(classificationCodeSQL), subcategory = \(classificationCodeSQL)
+                WHERE pathId = ?
+                """)
+            var changed = 0
+            for row in rows {
+                guard let pathId: Int64 = row["pathId"], let path: String = row["path"] else { continue }
+                let (category, subcategory) = GrowthCategory.classify(path: path)
+                guard category == .developer else { continue }
+                try update.execute(arguments: [category.rawValue, subcategory?.rawValue ?? "", pathId])
+                changed += 1
+            }
+            guard changed > 0 else { return }
+            try db.execute(sql: "DELETE FROM workingSetCategoryTotal")
+            try db.execute(sql: """
+                INSERT INTO workingSetCategoryTotal (trackedPathId, category, totalBytes, updatedAt)
+                SELECT t.trackedPathId, \(classificationNameSQL("pc.category")), COALESCE(SUM(wse.sizeBytes), 0) AS totalBytes,
+                       COALESCE(t.updatedAt, CURRENT_TIMESTAMP)
+                FROM workingSetEntry wse
+                JOIN workingSetTrackedPath t ON t.key = wse.trackedPathKey
+                JOIN pathClassification pc ON pc.pathId = wse.pathId
+                GROUP BY t.trackedPathId, pc.category
+                HAVING totalBytes > 0
+                """)
+            try db.execute(
+                sql: """
+                    INSERT INTO workingSetIndexState (trackedPathId, state)
+                    SELECT DISTINCT trackedPathId, ? FROM workingSetCategoryTotal WHERE true
+                    ON CONFLICT(trackedPathId) DO UPDATE SET state = excluded.state
+                    """,
+                arguments: [DrilldownIndexState.building.rawValue]
+            )
         }
     }
 

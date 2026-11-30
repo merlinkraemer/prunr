@@ -140,10 +140,14 @@ final class OwnerUnitsTests: PrunrTestCase {
         XCTAssertEqual(name(path).owner, .named("Steam"))
     }
 
-    func testHomebrewCacheIsAnAppCache() {
-        let path = "\(lib)/Caches/Homebrew/downloads/x.tar.gz"
-        XCTAssertEqual(category(path), .cachesAndSystem)
-        XCTAssertEqual(GrowthCategory.subcategorize(path: path, home: home), .appCaches)
+    func testDeveloperToolCachesAreDeveloperLikeTheirRows() {
+        for tool in ["Homebrew", "ccache", "pip", "go-build", "Yarn"] {
+            let path = "\(lib)/Caches/\(tool)/downloads/x.tar.gz"
+            XCTAssertEqual(category(path), .developer, path)
+            XCTAssertEqual(name(path).category, .developer, path)
+        }
+        XCTAssertEqual(category("\(lib)/Caches/com.spotify.client/Data/x"), .cachesAndSystem)
+        XCTAssertEqual(category("\(lib)/Caches/pipeline-app/x"), .cachesAndSystem)
         XCTAssertEqual(category("/opt/homebrew/Cellar/x/1.0/bin/x"), .applications)
     }
 
@@ -180,7 +184,7 @@ final class OwnerUnitsTests: PrunrTestCase {
     }
 
     func testCategoryIsRenamedNotRecoded() {
-        XCTAssertEqual(GrowthCategory.cachesAndSystem.displayName, "Apps & System")
+        XCTAssertEqual(GrowthCategory.cachesAndSystem.displayName, "App data & Caches")
         XCTAssertEqual(GrowthCategory.cachesAndSystem.rawValue, "cachesAndSystem")
         XCTAssertEqual(GrowthCategory.allCases.count, 8)
     }
@@ -270,7 +274,7 @@ final class OwnerUnitsTests: PrunrTestCase {
             XCTAssertEqual(categories[1], "mediaAndDocuments")
             XCTAssertEqual(categories[2], "developer")
             XCTAssertEqual(categories[3], "applications")
-            XCTAssertEqual(categories[4], "cachesAndSystem")
+            XCTAssertEqual(categories[4], "developer")
             XCTAssertEqual(categories[5], "developer")
             XCTAssertEqual(categories[6], "other")
 
@@ -279,10 +283,89 @@ final class OwnerUnitsTests: PrunrTestCase {
                 arguments: [trackedPathId]
             ).map { row -> (String, Int64) in (row["category"], row["totalBytes"]) })
             XCTAssertEqual(totals, [
-                "mediaAndDocuments": 100, "developer": 70, "applications": 7, "cachesAndSystem": 3, "other": 1
+                "mediaAndDocuments": 100, "developer": 73, "applications": 7, "other": 1
             ])
 
             XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM growthJournalBucket"), 0)
+            XCTAssertEqual(
+                try String.fetchOne(
+                    db, sql: "SELECT state FROM workingSetIndexState WHERE trackedPathId = ?", arguments: [trackedPathId]
+                ),
+                DatabaseManager.DrilldownIndexState.building.rawValue
+            )
+        }
+    }
+
+    func testDeveloperToolCachesMigrationMovesCachesAndKeepsHistory() throws {
+        let directory = try createTrackedPathDirectory(named: "PrunrDeveloperToolCaches")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let realHome = FileManager.default.homeDirectoryForCurrentUser.path
+        let queue = try DatabaseQueue(path: directory.appendingPathComponent("prunr.sqlite").path)
+        let migrator = DatabaseManager.makeMigrator()
+        try migrator.migrate(queue, upTo: DatabaseManager.classificationCodesMigrationIdentifier)
+
+        let trackedPathId = UUID().uuidString
+        let rows: [(dir: String, name: String, category: String, size: Int64)] = [
+            ("\(realHome)/Library/Caches/ccache/a/", "obj.o", "cachesAndSystem", 40),
+            ("\(realHome)/Library/Caches/pip/http/", "wheel", "cachesAndSystem", 2),
+            ("\(realHome)/Library/Caches/com.spotify.client/", "data", "cachesAndSystem", 5),
+            ("\(realHome)/dev/acme/node_modules/", "x.js", "developer", 50)
+        ]
+        try queue.write { db in
+            try db.execute(sql: "INSERT INTO workingSetTrackedPath (key, trackedPathId, updatedAt) VALUES (1, ?, ?)", arguments: [trackedPathId, Date()])
+            for (index, row) in rows.enumerated() {
+                let pathId = index + 1
+                try db.execute(sql: "INSERT OR IGNORE INTO dirs (path) VALUES (?)", arguments: [row.dir])
+                try db.execute(
+                    sql: "INSERT INTO paths (id, dirId, name) VALUES (?, (SELECT id FROM dirs WHERE path = ?), ?)",
+                    arguments: [pathId, row.dir, row.name]
+                )
+                try db.execute(
+                    sql: """
+                        INSERT INTO pathClassification (pathId, category, subcategory)
+                        VALUES (?, \(DatabaseManager.classificationCodeSQL), \(DatabaseManager.classificationCodeSQL))
+                        """,
+                    arguments: [pathId, row.category, ""]
+                )
+                try db.execute(
+                    sql: "INSERT INTO workingSetEntry (trackedPathKey, pathId, sizeBytes) VALUES (1, ?, ?)",
+                    arguments: [pathId, row.size]
+                )
+            }
+            for (category, total) in [("cachesAndSystem", 47), ("developer", 50)] {
+                try db.execute(
+                    sql: "INSERT INTO workingSetCategoryTotal (trackedPathId, category, totalBytes, updatedAt) VALUES (?, ?, ?, ?)",
+                    arguments: [trackedPathId, category, total, Date()]
+                )
+            }
+            try db.execute(
+                sql: "INSERT INTO workingSetIndexState (trackedPathId, state) VALUES (?, ?)",
+                arguments: [trackedPathId, DatabaseManager.DrilldownIndexState.ready.rawValue]
+            )
+            try db.execute(
+                sql: """
+                    INSERT INTO growthJournalBucket (trackedPathId, bucketStart, category, subcategory, deltaBytes, unitKey)
+                    VALUES (?, ?, 'cachesAndSystem', '', 40, 'place|/x')
+                    """,
+                arguments: [trackedPathId, Date()]
+            )
+        }
+
+        try migrator.migrate(queue)
+
+        try queue.read { db in
+            let categories = try Dictionary(uniqueKeysWithValues: Row.fetchAll(
+                db, sql: "SELECT pathId, \(DatabaseManager.classificationNameSQL("category")) AS category FROM pathClassification"
+            ).map { row -> (Int64, String) in (row["pathId"], row["category"]) })
+            XCTAssertEqual(categories, [1: "developer", 2: "developer", 3: "cachesAndSystem", 4: "developer"])
+
+            let totals = try Dictionary(uniqueKeysWithValues: Row.fetchAll(
+                db, sql: "SELECT category, totalBytes FROM workingSetCategoryTotal WHERE trackedPathId = ?",
+                arguments: [trackedPathId]
+            ).map { row -> (String, Int64) in (row["category"], row["totalBytes"]) })
+            XCTAssertEqual(totals, ["developer": 92, "cachesAndSystem": 5])
+
+            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM growthJournalBucket"), 1)
             XCTAssertEqual(
                 try String.fetchOne(
                     db, sql: "SELECT state FROM workingSetIndexState WHERE trackedPathId = ?", arguments: [trackedPathId]

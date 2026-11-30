@@ -78,10 +78,10 @@ enum GrowthCategory: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .developer: return "Developer"
         case .audioProduction: return "Audio Production"
-        case .applications: return "Applications"
+        case .applications: return "Installed apps"
         case .mediaAndDocuments: return "Media & Documents"
         case .downloads: return "Downloads"
-        case .cachesAndSystem: return "Apps & System"
+        case .cachesAndSystem: return "App data & Caches"
         case .trash: return "Trash"
         case .other: return "Other"
         }
@@ -92,7 +92,7 @@ enum GrowthCategory: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .developer: return "hammer.fill"
         case .audioProduction: return "music.note"
-        case .applications: return "app.fill"
+        case .applications: return "square.grid.2x2.fill"
         case .mediaAndDocuments: return "photo.on.rectangle"
         case .downloads: return "arrow.down.circle.fill"
         case .cachesAndSystem: return "gearshape.fill"
@@ -372,6 +372,7 @@ enum GrowthCategory: String, CaseIterable, Codable, Identifiable {
             || isBuildArtifactsPath(lowerPath, home: home)
             || isDatabasePath(lowerPath)
             || isPythonVenvPath(lowerPath)
+            || isDeveloperToolCachePath(lowerPath, home: home)
     }
 
     /// Legacy composite check — kept for subcategorization and context helpers.
@@ -428,6 +429,13 @@ enum GrowthCategory: String, CaseIterable, Codable, Identifiable {
 
     private static func isGitPath(_ lowerPath: String) -> Bool {
         lowerPath.contains("/.git/") || lowerPath.hasSuffix("/.git")
+    }
+
+    private static func isDeveloperToolCachePath(_ lowerPath: String, home: String) -> Bool {
+        let cacheRoot = home + "/library/caches/"
+        guard lowerPath.hasPrefix(cacheRoot),
+              let tool = lowerPath.dropFirst(cacheRoot.count).split(separator: "/").first else { return false }
+        return UnitRules.libraryCacheTools.contains(String(tool))
     }
 
     private static func isBuildArtifactsPath(_ lowerPath: String, home: String) -> Bool {

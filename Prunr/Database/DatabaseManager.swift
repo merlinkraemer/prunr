@@ -610,6 +610,7 @@ final class DatabaseManager {
         registerSlimWorkingSetEntryMigration(in: &migrator)
         registerPathDirsMigration(in: &migrator)
         registerClassificationCodesMigration(in: &migrator)
+        registerDeveloperToolCachesMigration(in: &migrator)
 
         return migrator
     }

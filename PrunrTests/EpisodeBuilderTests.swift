@@ -1521,4 +1521,18 @@ final class EpisodeBuilderTests: XCTestCase {
         XCTAssertNil(EpisodeBuilder.sinceCaption(buildingSince: date(2026, 11, 24, 0, 0, in: utc), now: now, calendar: utc))
         XCTAssertNil(EpisodeBuilder.sinceCaption(buildingSince: nil, now: now, calendar: utc))
     }
+
+    func testOnlyOrphanBuildFilesRowsShowTheirPath() {
+        let utc = calendar()
+        let at = date(2026, 11, 29, 12, 0, in: utc)
+        let home = "/Users/tester"
+        func caption(_ title: String, _ rootPath: String?) -> String? {
+            EpisodeBuilder.pathCaption(for: episode(title, .developer, Self.gb, at: at, rootPath: rootPath, calendar: utc), home: home)
+        }
+        XCTAssertEqual(caption("Build files", "/Users/tester/dev/build"), "~/dev/build")
+        XCTAssertEqual(caption("Build files", "/Volumes/X/build"), "/Volumes/X/build")
+        XCTAssertNil(caption("Build files", nil))
+        XCTAssertNil(caption("Build files \u{00B7} acme", "/Users/tester/dev/acme/build"))
+        XCTAssertNil(caption("ccache", "/Users/tester/Library/Caches/ccache"))
+    }
 }

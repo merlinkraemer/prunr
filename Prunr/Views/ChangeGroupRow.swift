@@ -30,6 +30,7 @@ struct ChangeGroupRow: View {
                             .font(.system(size: 11).monospacedDigit())
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                            .truncationMode(.middle)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -71,7 +72,8 @@ struct ChangeGroupRow: View {
 
     private var subtitle: String? {
         let since = EpisodeBuilder.sinceCaption(buildingSince: group.buildingSince, now: Date(), calendar: .current)
-        let parts = [since, splitText].compactMap { $0 }
+        let path = FeedPage.soloPlace(of: group).flatMap { EpisodeBuilder.pathCaption(for: $0) }
+        let parts = [since, path, splitText].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
