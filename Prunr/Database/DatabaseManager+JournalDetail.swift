@@ -271,7 +271,7 @@ extension DatabaseManager {
     /// App data & Caches to Developer, as the change list already shows them.
     /// The journal is kept; category totals and the drilldown index follow.
     static func registerDeveloperToolCachesMigration(in migrator: inout DatabaseMigrator) {
-        migrator.registerMigration(developerToolCachesMigrationIdentifier) { db in
+        migrator.registerMigration(developerToolCachesMigrationIdentifier, foreignKeyChecks: .immediate) { db in
             let toolFilters = UnitRules.libraryCacheTools.sorted().map { _ in "d.path LIKE ?" }.joined(separator: " OR ")
             let toolArguments = UnitRules.libraryCacheTools.sorted().map { "%/Library/Caches/\($0)/%" }
             let rows = try Row.fetchAll(

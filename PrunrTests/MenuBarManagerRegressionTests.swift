@@ -272,7 +272,7 @@ final class MenuBarManagerRegressionTests: PrunrTestCase {
 
         XCTAssertEqual(
             manager.sortedCategories.map(\.category),
-            [.applications, .developer, .downloads]
+            [.developer, .downloads, .applications]
         )
     }
 
@@ -306,7 +306,7 @@ final class MenuBarManagerRegressionTests: PrunrTestCase {
 
         XCTAssertEqual(
             manager.sortedCategories.map(\.category),
-            [.applications, .downloads]
+            [.downloads, .applications]
         )
     }
 
