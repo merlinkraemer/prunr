@@ -21,7 +21,7 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
    d. low/info: non-timing-safe token compare, GitHub secret scanning off, release.yml input interpolation
    - rec: one small branch for a, c and secret scanning when Merlin says go; accept history - branch: none (report only)
 4. Unmerged branches (cleanup 11-24): chore/social-gif, chore/social-gif-v2, feat/demo-mode (keep, marketing tooling), drain/O51 (land? perf: resolve dir ids once per chunk, never Mac-tested on its own), feat/brew-download local+remote (drop, superseded by the live download page) - rec: drop feat/brew-download on your yes - branch: see list
-5. Open labels B1 + C2 + Categories cache fix built on feat/open-labels-b1-c2 (Mac tests green, installed on Mac 11-30) - rec: land after Merlin checks on the Mac - branch: feat/open-labels-b1-c2
+5. Open labels B1 + C2 + Categories cache fix landed on local main 11-30 (not pushed); note: after the v33 update taps on rows do nothing for ~5 min while the index rebuilds - rec: push with the next release - branch: none
 6. Mac tests quit Merlin's running Prunr (test host shares bundle id com.prunr.app) - rec: separate bundle id for the test host - branch: none
 
 ## Done recently (details in journal)

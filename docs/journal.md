@@ -376,3 +376,4 @@
 2026-11-29 12:20 orchestrator mockups: Merlin 'do the mockups'; open-labels-1129.html on review page :4189 (A/B/C x3, recs A1 B1 C1) + Categories cache fix proposal; no app code
 2026-11-29 12:35 orchestrator mockups: Merlin 'a dont care, keep it; B1 Rename both, C2 Path as caption, nicely cut path (middle)'; mockup updated, build waits on go
 2026-11-30 04:39 orchestrator B1C2 built: Merlin '1 go'; branch feat/open-labels-b1-c2 (776578c) B1 rename + grid icon, C2 middle-cut path on orphan Build files, dev tool caches under Developer + v33 migration; Mac tests green, installed on Mac; not landed
+2026-11-30 04:51 orchestrator B1C2 landed: Merlin 'Works, land it'; ff local main, not pushed; index rebuild took ~5 min on Merlin's Mac
