@@ -377,3 +377,4 @@
 2026-11-29 12:35 orchestrator mockups: Merlin 'a dont care, keep it; B1 Rename both, C2 Path as caption, nicely cut path (middle)'; mockup updated, build waits on go
 2026-11-30 04:39 orchestrator B1C2 built: Merlin '1 go'; branch feat/open-labels-b1-c2 (776578c) B1 rename + grid icon, C2 middle-cut path on orphan Build files, dev tool caches under Developer + v33 migration; Mac tests green, installed on Mac; not landed
 2026-11-30 04:51 orchestrator B1C2 landed: Merlin 'Works, land it'; ff local main, not pushed; index rebuild took ~5 min on Merlin's Mac
+2026-11-30 05:01 orchestrator release: Merlin 'Push + ship alpha.28'; main pushed, v0.1.5-alpha.28 build 29 green, appcast 29, tap bumped
