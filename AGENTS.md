@@ -11,5 +11,5 @@ may land: docs, scripts, tests, website/api backend, and non-UI app slices of th
 must ask: user-visible (UI, copy, UX, visuals, website pages), data/schema, scan/storage logic, pricing, roadmap/scope
 never: push to main (CI + Pages deploy), release workflow, notarise, Sparkle appcast, Vercel/Pages deploy, Brevo sends, secrets
 scope fence: `docs/appcast.xml`, `Releases/`, `.github/workflows/`, release/notarise scripts
-mac batching: Mac is a travelling laptop; workers `mac-queue add` only, never drain or ssh mbp until the orchestrator relays Grok's "Mac open" (Merlin 2026-10-30)
+mac batching: Omarchy is Merlin's daily system; the Mac is online only when he boots macOS (Merlin 2026-12-02). Workers `mac-queue add` only (jobs wait and drain on their own, a waiting job is normal), never drain or ssh mbp. Hands-on Mac items go to ~/dev/pm/mac-needs.md for the batched Mac session
 lane rules: core screen settled 2026-10-11 (Merlin lifted the "no code" rule); build per docs/core-screen-episodes-prd-2026-10-11.md

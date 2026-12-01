@@ -41,7 +41,8 @@ Empty. Q1-Q18 and O1-O52 done or folded into alpha.25 (journal). Open doubts car
 
 ## Rundown
 - alpha.28 build 29 out on all three channels (B1 rename, C2 path caption, dev caches under Developer).
-- Nothing running: no workers, no worktrees, no Prunr mac-queue jobs. Local main 2 docs commits ahead of origin.
+- Nothing running: no workers, no worktrees, no Prunr mac-queue jobs. Local main docs commits ahead of origin (unpushed).
+- Mac (2026-12-02): online only when Merlin boots macOS; mac-queue jobs wait, hands-on items go to ~/dev/pm/mac-needs.md.
 - 2026-12-01 new Omarchy thread took over from the handoff; feedback rechecked, still only the alpha.24 item.
 - 2026-12-01 Linux version planned (Omarchy dogfood, tray + window, AUR, free); waits on approval.
 
