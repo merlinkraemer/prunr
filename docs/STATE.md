@@ -1,6 +1,6 @@
 # Prunr - state
 
-_Updated: 2026-11-29 by orchestrator (on dev). Live state only, max ~80 lines. History: docs/journal.md, facts: memory, long-term: docs/product-roadmap-2026-09-07.md._
+_Updated: 2026-12-01 by orchestrator (on dev). Live state only, max ~80 lines. History: docs/journal.md, facts: memory, long-term: docs/product-roadmap-2026-09-07.md._
 
 ## Direction
 Compass: not iced, design mode, alongside Pad/Bounce. Core screen settled 2026-10-11 and shipped in alpha.25 (docs/core-screen-episodes-prd-2026-10-11.md). Lens: growth as a sentence ("Since last week, 14 GB appeared: 9 in Xcode caches..."). Parked: website DMG vs App Store, price (~EUR 5.99 one-time).
@@ -39,6 +39,7 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 Empty. Q1-Q18 and O1-O52 done or folded into alpha.25 (journal). Open doubts carried from the hands-on build: O27a watcher churn from browser WAL (watch in feedback); O30a quiesce-timeout error copy needs Merlin if it ever shows.
 
 ## Rundown
-- alpha.25 is out on all three channels; no new tester feedback yet.
-- Security review clean of secrets; one medium (feedback endpoint default token) waits on Merlin.
-- Nothing running for Prunr; mac-queue has no Prunr jobs.
+- alpha.28 build 29 out on all three channels (B1 rename, C2 path caption, dev caches under Developer).
+- Nothing running: no workers, no worktrees, no Prunr mac-queue jobs. Local main 2 docs commits ahead of origin.
+- 2026-12-01 thread moves to Omarchy Desktop; handoff in ~/dev/pm/handoff/prunr.md.
+
