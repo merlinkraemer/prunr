@@ -23,6 +23,7 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 4. Unmerged branches (cleanup 11-24): chore/social-gif, chore/social-gif-v2, feat/demo-mode (keep, marketing tooling), drain/O51 (land? perf: resolve dir ids once per chunk, never Mac-tested on its own), feat/brew-download local+remote (drop, superseded by the live download page) - rec: drop feat/brew-download on your yes - branch: see list
 5. alpha.28 note: after the update, taps on rows do nothing for ~5 min while the index rebuilds (v33) - rec: watch tester feedback - branch: none
 6. Mac tests quit Merlin's running Prunr (test host shares bundle id com.prunr.app) - rec: separate bundle id for the test host - branch: none
+7. Linux version plan (docs/linux-version-2026-12-01.md): approve plan + pick window toolkit - rec: GTK4/libadwaita in Python; start s1 shared core - branch: none
 
 ## Done recently (details in journal)
 - 11-29 alpha.27 build 28 shipped: review fixes (smaller-changes tail, ~/Builds and dev caches as Developer, footer day), "since <day>" on older rows, Finder icons in drill-downs; Sparkle, website, brew cask live
@@ -42,4 +43,5 @@ Empty. Q1-Q18 and O1-O52 done or folded into alpha.25 (journal). Open doubts car
 - alpha.28 build 29 out on all three channels (B1 rename, C2 path caption, dev caches under Developer).
 - Nothing running: no workers, no worktrees, no Prunr mac-queue jobs. Local main 2 docs commits ahead of origin.
 - 2026-12-01 new Omarchy thread took over from the handoff; feedback rechecked, still only the alpha.24 item.
+- 2026-12-01 Linux version planned (Omarchy dogfood, tray + window, AUR, free); waits on approval.
 
