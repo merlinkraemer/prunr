@@ -1,6 +1,6 @@
 # Prunr - state
 
-_Updated: 2026-12-01 by orchestrator (on dev). Live state only, max ~80 lines. History: docs/journal.md, facts: memory, long-term: docs/product-roadmap-2026-09-07.md._
+_Updated: 2026-12-01 by orchestrator (Omarchy thread, on dev). Live state only, max ~80 lines. History: docs/journal.md, facts: memory, long-term: docs/product-roadmap-2026-09-07.md._
 
 ## Direction
 Compass: not iced, design mode, alongside Pad/Bounce. Core screen settled 2026-10-11 and shipped in alpha.25 (docs/core-screen-episodes-prd-2026-10-11.md). Lens: growth as a sentence ("Since last week, 14 GB appeared: 9 in Xcode caches..."). Parked: website DMG vs App Store, price (~EUR 5.99 one-time).
@@ -12,7 +12,7 @@ A stranger downloads the alpha (website or Homebrew) and gets a one-glance answe
 AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, deploy or release without his go for that action.
 
 ## Waiting on Merlin
-1. Tester feedback: still 1 item (2026-10-28, positive), nothing on alpha.25 yet (checked 11-23) - rec: recheck weekly - branch: none
+1. Tester feedback: still 1 item (2026-10-28, positive), nothing on alpha.25+ yet (checked 12-01) - rec: recheck weekly - branch: none
 2. Background reconciliation + watcher pre-arm still gated on Full Disk Access; access loss after a scan would show skipped folders as a big shrink - rec: decide after beta feedback - branch: none
 3. Security review 2026-11-23 (PM review 2026-11-23, repo is public): no secrets in repo or history. Not fixed, per Merlin 11-23 "no fixes should run now":
    a. medium: hardcoded default feedback token in website/api/feedback.js:9 (anyone can post feedback, spam/Brevo cost only)
@@ -41,5 +41,5 @@ Empty. Q1-Q18 and O1-O52 done or folded into alpha.25 (journal). Open doubts car
 ## Rundown
 - alpha.28 build 29 out on all three channels (B1 rename, C2 path caption, dev caches under Developer).
 - Nothing running: no workers, no worktrees, no Prunr mac-queue jobs. Local main 2 docs commits ahead of origin.
-- 2026-12-01 thread moves to Omarchy Desktop; handoff in ~/dev/pm/handoff/prunr.md.
+- 2026-12-01 new Omarchy thread took over from the handoff; feedback rechecked, still only the alpha.24 item.
 

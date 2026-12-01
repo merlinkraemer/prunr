@@ -379,3 +379,4 @@
 2026-11-30 04:51 orchestrator B1C2 landed: Merlin 'Works, land it'; ff local main, not pushed; index rebuild took ~5 min on Merlin's Mac
 2026-11-30 05:01 orchestrator release: Merlin 'Push + ship alpha.28'; main pushed, v0.1.5-alpha.28 build 29 green, appcast 29, tap bumped
 2026-12-01 14:40 orchestrator handoff: Omarchy move per PM (Merlin 1 Dec); state saved, nothing in flight, handoff ~/dev/pm/handoff/prunr.md
+2026-12-01 23:47 orchestrator rundown: Omarchy thread took over from handoff; feedback API 1 item (alpha.24, positive), nothing new
