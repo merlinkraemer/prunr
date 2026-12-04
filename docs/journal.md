@@ -381,3 +381,4 @@
 2026-12-01 14:40 orchestrator handoff: Omarchy move per PM (Merlin 1 Dec); state saved, nothing in flight, handoff ~/dev/pm/handoff/prunr.md
 2026-12-01 23:47 orchestrator rundown: Omarchy thread took over from handoff; feedback API 1 item (alpha.24, positive), nothing new
 2026-12-01 23:58 orchestrator linux: Merlin 'lets plan a linux version'; picked dogfood first, tray+window, AUR, free; plan docs/linux-version-2026-12-01.md (shared Swift core s1 first), waits on ok
+2026-12-04 03:10 orchestrator linux: Merlin picked Omarchy plugin (bar-widget + QML panel) for the Linux UI, 'only plan this, i dont really need to focus on linux rn'; plan updated, parked
