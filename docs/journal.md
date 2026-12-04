@@ -382,3 +382,4 @@
 2026-12-01 23:47 orchestrator rundown: Omarchy thread took over from handoff; feedback API 1 item (alpha.24, positive), nothing new
 2026-12-01 23:58 orchestrator linux: Merlin 'lets plan a linux version'; picked dogfood first, tray+window, AUR, free; plan docs/linux-version-2026-12-01.md (shared Swift core s1 first), waits on ok
 2026-12-04 03:10 orchestrator linux: Merlin picked Omarchy plugin (bar-widget + QML panel) for the Linux UI, 'only plan this, i dont really need to focus on linux rn'; plan updated, parked
+2026-12-04 03:39 orchestrator decided: stage ICE per PM relay of Merlin's 12-04 triage; no runs/workers/landings, Linux version shelved until Pad ships

@@ -1,9 +1,10 @@
 # Prunr - state
 
-_Updated: 2026-12-01 by orchestrator (Omarchy thread, on dev). Live state only, max ~80 lines. History: docs/journal.md, facts: memory, long-term: docs/product-roadmap-2026-09-07.md._
+_Updated: 2026-12-04 by orchestrator (Omarchy thread, on dev). Live state only, max ~80 lines. History: docs/journal.md, facts: memory, long-term: docs/product-roadmap-2026-09-07.md._
 
 ## Direction
-Compass: not iced, design mode, alongside Pad/Bounce. Core screen settled 2026-10-11 and shipped in alpha.25 (docs/core-screen-episodes-prd-2026-10-11.md). Lens: growth as a sentence ("Since last week, 14 GB appeared: 9 in Xcode caches..."). Parked: website DMG vs App Store, price (~EUR 5.99 one-time).
+Stage: ICE (Merlin's triage 2026-12-04 via PM). No queue runs, no new workers, no refill, land nothing new, branches stay as they are. No Linux version; revisit after Pad ships.
+Before ICE: design mode, alongside Pad/Bounce. Core screen settled 2026-10-11 and shipped in alpha.25 (docs/core-screen-episodes-prd-2026-10-11.md). Lens: growth as a sentence ("Since last week, 14 GB appeared: 9 in Xcode caches..."). Parked: website DMG vs App Store, price (~EUR 5.99 one-time).
 
 ## Ship target
 A stranger downloads the alpha (website or Homebrew) and gets a one-glance answer to "what grew". Current: alpha.28 build 29 live since 2026-11-30 (Sparkle, website, brew cask). Next done criterion: tester feedback on alpha.25-27 shows the core screen answers it, no new bugs.
