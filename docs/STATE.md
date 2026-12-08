@@ -26,7 +26,8 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
    b. low: tailnet hostname in docs/STATE.md and docs/journal.md on origin/main
    c. low: real home paths/username in MainViewModel.swift:315, docs/cpu-leak-analysis-2026-06-15.md, docs/real-data-harness.md
    d. low/info: non-timing-safe token compare, GitHub secret scanning off, release.yml input interpolation
-   - rec: one small branch for a, c and secret scanning when Merlin says go; accept history - branch: none (report only)
+   - built 12-08 night on night/N4-security (7fe6810, website tests 20/20, 2 Fable rounds; mac test 20261208-143048-N4-d6f1eabf0-test pending). Endpoint now needs FEEDBACK_SHARED_TOKEN in Vercel and fails closed (503) without it. The app ships the token "prunr-alpha-feedback-v1" (FeedbackService.swift:90), so a new value breaks feedback from alpha.28 and older.
+   - decide: 1 (rec) set FEEDBACK_SHARED_TOKEN to the current app value, then land + deploy; 2 ship an app build with a new token first, then rotate. You: enable GitHub secret scanning + push protection. History not rewritten (old tailnet host, a Cloudflare account id in .wrangler cache, old paths) - branch: night/N4-security
 4. Unmerged branches (cleanup 11-24): chore/social-gif, chore/social-gif-v2, feat/demo-mode (keep, marketing tooling), drain/O51 (land? perf: resolve dir ids once per chunk, never Mac-tested on its own), feat/brew-download local+remote (drop, superseded by the live download page) - rec: drop feat/brew-download on your yes - branch: see list
 5. alpha.28 note: after the update, taps on rows do nothing for ~5 min while the index rebuilds (v33) - rec: watch tester feedback - branch: none
 6. Mac tests quit Merlin's running Prunr (test host shares bundle id com.prunr.app) - rec: separate bundle id for the test host - branch: none
