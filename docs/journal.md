@@ -385,3 +385,5 @@
 2026-12-04 03:39 orchestrator decided: stage ICE per PM relay of Merlin's 12-04 triage; no runs/workers/landings, Linux version shelved until Pad ships
 2026-12-08 14:35 coordinator thread nightly: armed 08-10 Dec per PM go (Merlin 8 Dec), off ICE, cap 2, desk mac; targets N1-N7, backlog B1-B32
 2026-12-08 14:38 coordinator thread nightly tick: N4 done on night/N4-security 7fe6810 (website 20/20, Fable x2, mac test pending; token decision in Waiting 3); N2 started
+2026-12-08 17:03 coordinator thread nightly tick: usage limit hit (reset 17:00 UTC), N1 + N2 resumed after reset
+2026-12-08 17:04 coordinator thread nightly tick: N1 done night/N1-test-host 812fa91 mac PASS, Fable x2; needs Mac xcodegen regen; N3 started

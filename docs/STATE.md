@@ -30,7 +30,7 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
    - decide: 1 (rec) set FEEDBACK_SHARED_TOKEN to the current app value, then land + deploy; 2 ship an app build with a new token first, then rotate. You: enable GitHub secret scanning + push protection. History not rewritten (old tailnet host, a Cloudflare account id in .wrangler cache, old paths) - branch: night/N4-security
 4. Unmerged branches (cleanup 11-24): chore/social-gif, chore/social-gif-v2, feat/demo-mode (keep, marketing tooling), drain/O51 (land? perf: resolve dir ids once per chunk, never Mac-tested on its own), feat/brew-download local+remote (drop, superseded by the live download page) - rec: drop feat/brew-download on your yes - branch: see list
 5. alpha.28 note: after the update, taps on rows do nothing for ~5 min while the index rebuilds (v33) - rec: watch tester feedback - branch: none
-6. Mac tests quit Merlin's running Prunr (test host shares bundle id com.prunr.app) - rec: separate bundle id for the test host - branch: none
+6. Mac tests quit Merlin's running Prunr: fixed 12-08 night on night/N1-test-host (812fa91, Test config with host id com.prunr.app.testhost; mac-queue PASS, Fable x2). You: on the Mac run xcodegen generate and commit pbxproj + scheme (Linux can't; CI Repo Checks diffs it and was already ~170 lines off). Earlier FAIL(65) jobs were branch bugs, already fixed on main - branch: night/N1-test-host
 
 ## Done recently (details in journal)
 - 11-29 alpha.27 build 28 shipped: review fixes (smaller-changes tail, ~/Builds and dev caches as Developer, footer day), "since <day>" on older rows, Finder icons in drill-downs; Sparkle, website, brew cask live
