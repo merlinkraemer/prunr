@@ -388,3 +388,4 @@
 2026-12-08 17:03 coordinator thread nightly tick: usage limit hit (reset 17:00 UTC), N1 + N2 resumed after reset
 2026-12-08 17:04 coordinator thread nightly tick: N1 done night/N1-test-host 812fa91 mac PASS, Fable x2; needs Mac xcodegen regen; N3 started
 2026-12-08 22:03 coordinator thread nightly tick: second usage limit 17:05-22:00 UTC; N2 + N3 resumed
+2026-12-08 23:59 coordinator thread nightly tick: N3 parked on night/N3-demo-gifs fb27a8d, render job 20261208-171111-N3 waits behind exclusive pad sim job; N5 started
