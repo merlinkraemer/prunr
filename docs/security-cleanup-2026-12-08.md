@@ -9,7 +9,8 @@ Follows the 2026-11-23 security review (docs/STATE.md, Waiting on Merlin item 3)
 - Used for every token compare in `website/api/`: the feedback token, the agent bearer token (`agent-feedback-auth.js`) and the download-stats bearer tokens (`download-stats.js`).
 - Tests (`feedback.test.js`): wrong token, missing token, token with extra suffix, env unset (old default rejected, log message checked), right token (existing test).
 - Home paths: `MainViewModel.generateTestData` (DEBUG only) now uses `NSHomeDirectory()`; `docs/cpu-leak-analysis-2026-06-15.md` uses `~` and no username. `docs/real-data-harness.md` held no real username (only `~` paths and the neutral `/Users/tester`), so it is unchanged.
-- Tailnet hostname (`*.ts.net`): no occurrence on this branch. The 11-23 review saw it on origin/main; the current tree is clean. Git history is not rewritten, so old commits keep it.
+- Tailnet hostname (`*.ts.net`): the one remaining occurrence in `docs/journal.md` is replaced with a placeholder. Git history is not rewritten, so old commits keep it.
+- `.wrangler/cache/wrangler-account.json` (Cloudflare account id and account email name, not a secret) is untracked and `.wrangler/` is gitignored; it stays in history.
 
 ## Important: the app ships the token
 
@@ -37,7 +38,7 @@ For public repos these are free. The review found no secrets in the repo or hist
 
 ## Proposal only: release.yml input interpolation
 
-`.github/workflows/release.yml` expands `${{ inputs.version }}` and `${{ inputs.build }}` directly inside `run:` scripts (lines around 60-70 and 139). Only repo writers can dispatch the workflow, so risk is low, but a crafted version string such as one containing a quote and shell syntax would execute on the runner that holds signing and notarization secrets. The `build` input is regex checked, `version` is not.
+`.github/workflows/release.yml` expands `${{ inputs.version }}` and `${{ inputs.build }}` directly inside `run:` scripts (lines around 60-70 and 139). Only repo writers can dispatch the workflow, so risk is low, but a crafted version string such as one containing a quote and shell syntax would execute on the runner that holds signing and notarization secrets. Even the regex check on `build` (line 60) interpolates the input into the script before it validates, so both inputs are injectable.
 
 Proposed fix (not applied, workflows are out of scope for this branch):
 

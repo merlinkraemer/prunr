@@ -158,19 +158,32 @@ test("feedback rejects a wrong token and a missing token", async () => {
 
 test("feedback fails closed when FEEDBACK_SHARED_TOKEN is unset, even for the old default", async () => {
   const saved = process.env.FEEDBACK_SHARED_TOKEN;
-  delete process.env.FEEDBACK_SHARED_TOKEN;
   const errors = [];
   const originalError = console.error;
   console.error = (...args) => errors.push(args.join(" "));
   try {
-    for (const token of ["prunr-alpha-feedback-v1", undefined, ""]) {
-      const res = response();
-      await feedbackHandler(feedbackRequest({ token }), res);
-      assert.equal(res.statusCode, 503);
+    for (const envValue of [undefined, ""]) {
+      if (envValue === undefined) delete process.env.FEEDBACK_SHARED_TOKEN;
+      else process.env.FEEDBACK_SHARED_TOKEN = envValue;
+      for (const token of ["prunr-alpha-feedback-v1", undefined, ""]) {
+        const res = response();
+        await feedbackHandler(feedbackRequest({ token }), res);
+        assert.equal(res.statusCode, 503);
+      }
+      for (const token of [["public-token"], 42, {}]) {
+        const res = response();
+        await feedbackHandler(feedbackRequest({ token }), res);
+        assert.equal(res.statusCode, 503);
+      }
     }
   } finally {
     console.error = originalError;
     process.env.FEEDBACK_SHARED_TOKEN = saved;
+  }
+  for (const token of [["public-token"], 42, {}]) {
+    const res = response();
+    await feedbackHandler(feedbackRequest({ token }), res);
+    assert.equal(res.statusCode, 401);
   }
   assert.match(errors[0], /FEEDBACK_SHARED_TOKEN/);
 });

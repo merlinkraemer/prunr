@@ -138,3 +138,4 @@ s2-primitives-result.md
 .agent/
 social-media/
 __pycache__/
+.wrangler/
