@@ -6,7 +6,7 @@
 
 A **70–100% sustained CPU leak** in alpha.8/9 stems from a **permanent full-scan retry loop**:
 
-1. **Scope change**: User widened from `~/dev` (small) to `/Users/merlinkraemer` (2.25M files, ~335s per scan)
+1. **Scope change**: User widened from `~/dev` (small) to `~` (2.25M files, ~335s per scan)
 2. **Scan failure**: Home-dir full scan **fails in the DB-write finalize phase** with an unredacted `code=0` error (still not captured)
 3. **Retry loop**: Failure never advances `lastFullScanCompletedAt` → cooldown gate stays open forever → FSEvents + reconciliation backstop immediately re-trigger the failing scan → **spins at 100% CPU**
 
@@ -82,7 +82,7 @@ With both timestamps frozen in the past, `delay ≤ 0` → **fires immediately**
 
 **Location**: `ScanService.swift:183–526` (the scan body)
 
-Full scans on `/Users/merlinkraemer` (2.25M files) **fail during DB finalize**:
+Full scans on `~` (2.25M files) **fail during DB finalize**:
 - `addEntries` (line 324–332)
 - `replaceWorkingSetCategoryTotals` (line 437–441)
 - `replaceCategorySnapshots` (line 446)
@@ -124,9 +124,9 @@ Your saved `~/Library/Logs/Prunr/diagnostics.log` is conclusive:
 ### Manual snapshots (frozen `lastFullScan`):
 
 ```
-2026-06-09T14:04:43Z: scope=/Users/merlinkraemer, fullScanRunning=true, lastFullScan=2026-06-07T16:29:36Z, cpuNow=99.7%
-2026-06-10T07:18:05Z: scope=/Users/merlinkraemer, fullScanRunning=true, lastFullScan=2026-06-07T16:29:36Z, cpuNow=107.7%
-2026-06-10T08:45:53Z: scope=/Users/merlinkraemer, fullScanRunning=true, lastFullScan=2026-06-07T16:29:36Z, cpuNow=98.1%
+2026-06-09T14:04:43Z: scope=~, fullScanRunning=true, lastFullScan=2026-06-07T16:29:36Z, cpuNow=99.7%
+2026-06-10T07:18:05Z: scope=~, fullScanRunning=true, lastFullScan=2026-06-07T16:29:36Z, cpuNow=107.7%
+2026-06-10T08:45:53Z: scope=~, fullScanRunning=true, lastFullScan=2026-06-07T16:29:36Z, cpuNow=98.1%
 ```
 
 `lastFullScan` unchanged for **42 hours** while `fullScanRunning=true` throughout.
@@ -297,8 +297,8 @@ This splits "make it stop crashing" (today) from "understand why it crashes" (ne
 
 ## Testing the Fixes
 
-1. **Before**: Scope = `/Users/merlinkraemer`, observe sustained 90–100% CPU, `lastFullScan` frozen, repeated scans
-2. **After fix #1 + #2**: Scope = `/Users/merlinkraemer`, first scan fails → backoff → no further scans for 1 min → exponential backoff → CPU returns to idle
+1. **Before**: Scope = `~`, observe sustained 90–100% CPU, `lastFullScan` frozen, repeated scans
+2. **After fix #1 + #2**: Scope = `~`, first scan fails → backoff → no further scans for 1 min → exponential backoff → CPU returns to idle
 3. **After fix #3**: `diagnostics.log` window line shows `scans(success/failed)=0/1, consecutiveFailures=1, lastScanError=NSError(domain=… code=0: …)`
 
 ---
@@ -321,7 +321,7 @@ This splits "make it stop crashing" (today) from "understand why it crashes" (ne
 ## Session Metadata
 
 - **Date**: 2026-06-15
-- **User**: @merlinkraemer
+- **User**: (redacted)
 - **Project**: Prunr macOS app
 - **Scope**: CPU leak in alpha.8/9, home-dir tracking
 - **Method**: Diagnostics-log analysis + code walkthrough
