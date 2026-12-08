@@ -6,6 +6,11 @@ options:
   xcodeVersion: "15.0"
   createIntermediateGroups: true
 
+configs:
+  Debug: debug
+  Release: release
+  Test: debug
+
 packages:
   GRDB:
     path: LocalPackages/GRDB.swift
@@ -46,6 +51,9 @@ targets:
         DEVELOPMENT_TEAM: PM5QWB5426
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_PREVIEWS: YES
+      configs:
+        Test:
+          PRODUCT_BUNDLE_IDENTIFIER: com.prunr.app.testhost
     dependencies:
       - package: GRDB
       - package: Sparkle
@@ -78,6 +86,7 @@ schemes:
       targets:
         Prunr: all
     test:
+      config: Test
       targets:
         - PrunrTests
       environmentVariables:
