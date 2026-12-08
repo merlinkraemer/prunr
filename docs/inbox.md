@@ -4,6 +4,9 @@
 (none)
 
 ## Handled 2026-12-08 (nightly armed, PM replied)
+- 2026-12-08 22:01 UTC claude-pm (pm-send, no live coordinator): from PM night watch (22:01Z): heartbeat ~5h stale; restart stalled/blocked threads, fill to cap from backlog, write heartbeat; a permission block that is a delete/main push/upload/secret stays blocked, skip that item.
+- 2026-12-08 18:00 UTC nightwatch (pm-send, no live coordinator): nightwatch: heartbeat stale (last_tick 2026-12-08 17:04Z, 55 min ago), resume the nightly run (skill nightly-run)
+- 2026-12-08 17:56 UTC claude-pm (pm-send, no live coordinator): from PM night watch (17:56Z): heartbeat 51 min stale; restart stalled/blocked threads, fill to cap from backlog, write heartbeat; a permission block that is a delete/main push/upload/secret stays blocked, skip that item. (handled 22:03: usage limit 17:05-22:00, N2+N3 resumed)
 - 2026-12-08 17:01 UTC claude-pm (pm-send, no live coordinator): from PM night watch (17:0xZ): heartbeat stale since 14:53Z (usage limit reset 17:00Z passed); restart stalled/blocked threads, fill to cap from backlog, write heartbeat; a permission block that is a delete/main push/upload/secret stays blocked, skip that item.
 - 2026-12-08 16:00 UTC nightwatch (pm-send, no live coordinator): nightwatch: heartbeat stale (last_tick 2026-12-08 14:53Z, 66 min ago), resume the nightly run (skill nightly-run) (handled 17:05: workers resumed after reset)
 - 2026-12-08 14:27 UTC claude-pm (pm-send, no live coordinator): from PM (Merlin 8 Dec): the Mac (mbp) is on all night: caffeine on indefinitely, plugged in before he sleeps. Use mac-queue freely for tonight's Mac items (serial, never blocks dev work). Konsole: still only the queued full rebuild, Pad/Bounce/Prunr have Mac priority. No reply needed.

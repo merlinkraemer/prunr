@@ -387,3 +387,4 @@
 2026-12-08 14:38 coordinator thread nightly tick: N4 done on night/N4-security 7fe6810 (website 20/20, Fable x2, mac test pending; token decision in Waiting 3); N2 started
 2026-12-08 17:03 coordinator thread nightly tick: usage limit hit (reset 17:00 UTC), N1 + N2 resumed after reset
 2026-12-08 17:04 coordinator thread nightly tick: N1 done night/N1-test-host 812fa91 mac PASS, Fable x2; needs Mac xcodegen regen; N3 started
+2026-12-08 22:03 coordinator thread nightly tick: second usage limit 17:05-22:00 UTC; N2 + N3 resumed
