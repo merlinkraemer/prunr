@@ -249,7 +249,7 @@ Make the attachment optional: send the message with diagnostics: nil and surface
 FB-03
 Medium
 The shared token ships in the binary and there is no rate limit
-sharedToken = "prunr-alpha-feedback-v1" is a plain constant in a distributed app,. (Update 2026-12-08: the server default was removed; FEEDBACK_SHARED_TOKEN is now required.) Anyone who runs strings on the bundle gets an unauthenticated relay into your inbox and your Brevo send quota. The handler's own comment acknowledges the token is only a deterrent, but no second layer was added.
+sharedToken = "prunr-alpha-feedback-v1" is a plain constant in a distributed app. (Update 2026-12-08: the server default was removed; FEEDBACK_SHARED_TOKEN is now required.) Anyone who runs strings on the bundle gets an unauthenticated relay into your inbox and your Brevo send quota. The handler's own comment acknowledges the token is only a deterrent, but no second layer was added.
 
 Add per-installId and per-IP rate limiting (Vercel KV or Upstash; a few sends per hour is generous), set FEEDBACK_SHARED_TOKEN to something other than the committed default, and cap total daily sends so a flood degrades to dropped requests rather than a quota bill.
 FB-04
