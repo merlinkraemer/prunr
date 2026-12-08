@@ -1,10 +1,16 @@
 # Prunr - state
 
-_Updated: 2026-12-04 by orchestrator (Omarchy thread, on dev). Live state only, max ~80 lines. History: docs/journal.md, facts: memory, long-term: docs/product-roadmap-2026-09-07.md._
+_Updated: 2026-12-08 by coordinator thread (on dev). Live state only, max ~80 lines. History: docs/journal.md, facts: memory, long-term: docs/product-roadmap-2026-09-07.md._
 
 ## Direction
-Stage: ICE (Merlin's triage 2026-12-04 via PM). No queue runs, no new workers, no refill, land nothing new, branches stay as they are. No Linux version; revisit after Pad ships.
-Before ICE: design mode, alongside Pad/Bounce. Core screen settled 2026-10-11 and shipped in alpha.25 (docs/core-screen-episodes-prd-2026-10-11.md). Lens: growth as a sentence ("Since last week, 14 GB appeared: 9 in Xcode caches..."). Parked: website DMG vs App Store, price (~EUR 5.99 one-time).
+Stage: off ICE for the week of 7-11 Dec (Merlin 7 Dec: "do another prunr push"; PM go 8 Dec 14:18 UTC). Nightly runs armed, see ## Run. Linux version stays parked until Pad ships.
+Core screen settled 2026-10-11 and shipped in alpha.25 (docs/core-screen-episodes-prd-2026-10-11.md). Lens: growth as a sentence ("Since last week, 14 GB appeared: 9 in Xcode caches..."). Parked: website DMG vs App Store, price (~EUR 5.99 one-time).
+
+## Run
+nightly: armed 2026-12-08 · until 2026-12-10 · cap 2 · landing tight · desk mac
+rules: every result gets >=2 Fable review rounds; visuals opened and refined 2-3 rounds; taste calls as 2-3 options in the lab Inbox; Mac only via mac-queue (Mac on all night, PM 8 Dec); each worker in its own worktree on dev; nothing pushed, released, deployed or sent.
+targets: N1 test-host bundle ID (fixes Mac tests quitting Prunr) · N2 v33 index-rebuild non-blocking (no post-update freeze) + drain/O51 benchmark · N3 synthetic disk-bloat demo + 12 looping dark/light GIFs · N4 security cleanup branch (feedback token, home paths, secret-scanning how-to) · N5 3 landing page variants (branch, Inbox) · N6 Show HN/Reddit launch pack, 2-3 options, drafts only · N7 scanner/parser fuzzing + crash dossier
+backlog: B1 investigate prunr mac-queue test FAIL(65) 11-29/11-30 · B2 v32->v33 migration test from a real-shaped snapshot · B3 growth-sentence formatter edge-case tests · B4 low-disk alert threshold tests · B5 full-scan perf harness on a synthetic tree (mac-queue) · B6 DB size growth test over 90 simulated days · B7 O27a watcher churn harness (browser WAL) + report · B8 Swift 6 strict-concurrency audit on a branch (Sendable/Row gap) · B9 Xcode 16.4 runner compatibility check · B10 dead-code report · B11 test coverage report + gaps list · B12 accessibility audit of the core screen (report; fixes on a branch for review) · B13 localization readiness audit · B14 merlins-internet launch post draft, 2-3 angles · B15 press kit draft (one-liner, taglines x3, screenshot list) · B16 README refresh options · B17 competitor scan doc (DaisyDisk, GrandPerspective, OmniDiskSweeper, CleanMyMac) · B18 App Store vs DMG research doc · B19 pricing research doc · B20 onboarding/Full Disk Access copy options (branch, Inbox) · B21 fixes for fuzz crashes from N7 (branch) · B22 website API: timing-safe compare + tests (if not in N4) · B23 release.yml interpolation hardening proposal (doc only, scope fence) · B24 feedback inbox check (read-only) · B25 download stats snapshot (read-only) · B26 docs/README index refresh · B27 demo-mode branch rebased on main (if not in N3) · B28 lessons.md prune · B29 memory/leak check of a long scan (mac-queue) · B30 menu bar icon state options (branch, Inbox) · B31 changelog draft for next alpha · B32 tester outreach message drafts (not sent)
 
 ## Ship target
 A stranger downloads the alpha (website or Homebrew) and gets a one-glance answer to "what grew". Current: alpha.28 build 29 live since 2026-11-30 (Sparkle, website, brew cask). Next done criterion: tester feedback on alpha.25-27 shows the core screen answers it, no new bugs.
@@ -37,12 +43,9 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 - 11-23 CLAUDE.md Orchestrator block cut to the 2-line stub.
 
 ## Queue
-Empty. Q1-Q18 and O1-O52 done or folded into alpha.25 (journal). Open doubts carried from the hands-on build: O27a watcher churn from browser WAL (watch in feedback); O30a quiesce-timeout error copy needs Merlin if it ever shows.
+Nightly run 8-10 Dec: see ## Run. Earlier: Q1-Q18 and O1-O52 done or folded into alpha.25 (journal). Open doubts carried from the hands-on build: O27a watcher churn from browser WAL (watch in feedback); O30a quiesce-timeout error copy needs Merlin if it ever shows.
 
 ## Rundown
-- alpha.28 build 29 out on all three channels (B1 rename, C2 path caption, dev caches under Developer).
-- Nothing running: no workers, no worktrees, no Prunr mac-queue jobs. Local main docs commits ahead of origin (unpushed).
-- Mac (2026-12-02): online only when Merlin boots macOS; mac-queue jobs wait, hands-on items go to ~/dev/pm/mac-needs.md.
-- 2026-12-01 new Omarchy thread took over from the handoff; feedback rechecked, still only the alpha.24 item.
-- 2026-12-04 Linux plan decided, parked: UI as Omarchy plugin (bar-widget + QML panel over CLI/timer); Merlin: plan only, Linux not a current focus.
-
+- 2026-12-08: off ICE for this week; nightly run armed through 10 Dec, cap 2, desk mac.
+- alpha.28 build 29 live on all three channels.
+- Local main docs commits ahead of origin (unpushed).
