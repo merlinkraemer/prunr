@@ -1,3 +1,5 @@
+import { safeEqual } from "./secure-compare.js";
+
 export function requireAgentAuth(req, res) {
   const expectedToken = process.env.FEEDBACK_AGENT_TOKEN;
   if (!expectedToken) {
@@ -6,7 +8,7 @@ export function requireAgentAuth(req, res) {
     return false;
   }
 
-  if (req.headers.authorization !== `Bearer ${expectedToken}`) {
+  if (!safeEqual(req.headers.authorization, `Bearer ${expectedToken}`)) {
     res.setHeader("WWW-Authenticate", "Bearer");
     res.status(401).json({ error: "Unauthorized." });
     return false;

@@ -3,10 +3,10 @@
 // browser-origin policy. A shared token only deters casual unsolicited traffic;
 // it is not a substitute for user authentication.
 
+import { safeEqual } from "./secure-compare.js";
 import { checkSubmissionRateLimit, createFeedback, updateNotificationStatus } from "./feedback-store.js";
 
 const DEFAULT_NOTIFY_EMAIL = "merlinkraemer@gmail.com";
-const DEFAULT_SHARED_TOKEN = "prunr-alpha-feedback-v1";
 
 const MAX_BODY_BYTES = 350 * 1024;
 const MAX_DIAGNOSTICS_BYTES = 200 * 1024;
@@ -169,8 +169,12 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Feedback must be a JSON object." });
   }
 
-  const expectedToken = process.env.FEEDBACK_SHARED_TOKEN || DEFAULT_SHARED_TOKEN;
-  if (body.token !== expectedToken) {
+  const expectedToken = process.env.FEEDBACK_SHARED_TOKEN;
+  if (!expectedToken) {
+    console.error("Feedback endpoint is missing FEEDBACK_SHARED_TOKEN");
+    return res.status(503).json({ error: "Server is not configured." });
+  }
+  if (!safeEqual(body.token, expectedToken)) {
     return res.status(401).json({ error: "Unauthorized." });
   }
 
