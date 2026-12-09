@@ -163,7 +163,7 @@ test:
 	$(XCODEBUILD) test \
 		-project $(SCHEME).xcodeproj \
 		-scheme $(SCHEME) \
-		-configuration $(CONFIG) \
+		-configuration Test \
 		-derivedDataPath $(DERIVED_DATA) \
 		-clonedSourcePackagesDirPath $(SOURCE_PACKAGES) \
 		$(XCODE_EXTRA_FLAGS) \
@@ -184,7 +184,7 @@ replay:
 	exec env TEST_RUNNER_PRUNR_REPLAY_DB="$(DB)" $(XCODEBUILD) test \
 		-project $(SCHEME).xcodeproj \
 		-scheme $(SCHEME) \
-		-configuration $(CONFIG) \
+		-configuration Test \
 		-derivedDataPath $(DERIVED_DATA) \
 		-clonedSourcePackagesDirPath $(SOURCE_PACKAGES) \
 		-only-testing:PrunrTests/ReplayHarnessTests \
