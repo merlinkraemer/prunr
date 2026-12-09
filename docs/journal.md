@@ -391,3 +391,4 @@
 2026-12-08 23:59 coordinator thread nightly tick: N3 parked on night/N3-demo-gifs fb27a8d, render job 20261208-171111-N3 waits behind exclusive pad sim job; N5 started
 2026-12-09 00:07 coordinator thread nightly tick: N5 done night/N5-landing 67e767c (review :4193/landing-variants/, Fable x2), pick in Waiting 7; N6 started
 2026-12-09 00:23 coordinator thread nightly tick: N6 done night/N6-launch-pack 1abe095 (Fable x3, Waiting 8); N7 started; mac lane held by pad sim-seed-shots since 23:19Z, N2/N3 jobs wait
+2026-12-09 00:36 coordinator thread nightly: N2 done on branches (not Mac-validated, 4 timeouts); weekly usage limit hit, resets 2026-12-10 17:00 UTC; N7 stopped mid-work, N3 waits on mac-queue; run paused
