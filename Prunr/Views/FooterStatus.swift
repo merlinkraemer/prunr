@@ -83,6 +83,8 @@ enum FooterStatus: Equatable {
     /// "Updated Mon 5 Oct" after a day.
     static func updatedText(since date: Date, now: Date, calendar: Calendar = .current) -> String {
         let seconds = max(0, now.timeIntervalSince(date))
+        // A corrupt timestamp (centuries away or infinite) must not overflow Int below.
+        guard seconds.isFinite, seconds < 1e10 else { return "Updated a long time ago" }
         let minutes = Int(seconds / 60)
         if minutes < 1 { return "Updated just now" }
         if minutes < 60 { return "Updated \(minutes) min ago" }
