@@ -35,6 +35,7 @@ function groupDayCounters(flat) {
   for (let i = 0; i < flat.length; i += 2) {
     const field = String(flat[i]);
     const count = Number(flat[i + 1]);
+    if (!Number.isFinite(count)) continue;
     if (field === "total") {
       day.total = count;
       continue;

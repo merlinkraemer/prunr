@@ -240,4 +240,5 @@ test("download stats survive src tags named like Object.prototype members", asyn
   assert.equal(res.body.src.constructor, 1);
   assert.equal(res.body.src.tostring, 1);
   assert.equal(typeof res.body.src.constructor, "number");
+  assert.equal(Object.hasOwn(res.body.src, "__proto__"), true);
 });

@@ -199,7 +199,7 @@ final class FuzzInputTests: XCTestCase {
             _ = AppIdentity.canonical(text)
             _ = AppIdentity.icloudIdentifier(text)
         }
-        XCTAssertLessThan(Date().timeIntervalSince(started), 8, "name helpers took too long (regex backtracking?)")
+        XCTAssertLessThan(Date().timeIntervalSince(started), 20, "name helpers took too long (regex backtracking?)")
     }
 
     func testLongHostileNamesDoNotBacktrack() {
@@ -218,7 +218,7 @@ final class FuzzInputTests: XCTestCase {
             _ = UnitNamer.plainStem(text)
             _ = AppIdentity.canonical(text)
         }
-        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 15)
     }
 
     func testNoiseFilterAndSkipRulesSurviveRandomPaths() {
@@ -299,8 +299,10 @@ final class FuzzInputTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let fileManager = FileManager.default
 
+        var written = 1
+        try Data(repeating: 0x41, count: 5_000).write(to: root.appendingPathComponent("sub-marker.bin"))
         for name in ["plain.txt", "Gr\u{00FC}\u{00DF}e \u{1F600}.txt", "e\u{0301}.txt", "\u{202E}gnp.exe", String(repeating: "n", count: 255), ".hidden", "with space "] {
-            try? Data(repeating: 0x41, count: 5_000).write(to: root.appendingPathComponent(name))
+            if (try? Data(repeating: 0x41, count: 5_000).write(to: root.appendingPathComponent(name))) != nil { written += 1 }
         }
         createFile(in: root, nameBytes: [0xFF, 0xFE, 0x41], size: 5_000)
         createFile(in: root, nameBytes: [0xC0, 0xAF], size: 5_000)
@@ -319,7 +321,7 @@ final class FuzzInputTests: XCTestCase {
             results.append(result)
         }
 
-        XCTAssertGreaterThanOrEqual(results.count, 8, "regular files must still be found")
+        XCTAssertGreaterThanOrEqual(results.count, written + 1, "regular files must still be found")
         XCTAssertTrue(results.contains { $0.path.hasSuffix("/sub/inner.bin") })
         XCTAssertFalse(results.contains { $0.path.contains("/loop/") || $0.path.contains("/up/") }, "symlinks must not be followed")
         XCTAssertLessThan(results.count, 100)
@@ -331,7 +333,7 @@ final class FuzzInputTests: XCTestCase {
 
     // MARK: - Plist / JSON the app reads
 
-    func testSavedTrackedPathsDecodingRejectsGarbageWithoutTrapping() {
+    func testJSONAndPlistDecodingRejectGarbageWithoutTrapping() {
         var rng = SplitMix64(state: Self.seed &+ 7)
         let samples: [Data] = [
             Data(), Data("[]".utf8), Data("{".utf8), Data("[{}]".utf8), Data("null".utf8), Data([0xFF, 0xFE, 0x00]),

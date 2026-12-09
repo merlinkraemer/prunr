@@ -166,4 +166,5 @@ test("download stats survive non-string and malformed counter rows", async () =>
   kvResult = ([name]) => name === "GET" ? "7" : name === "ZREVRANGE" ? ["d1", "d2"] : [null, undefined, 5, "7", "ua:mac"];
   const stats = await downloadStats({ days: 5 });
   assert.equal(stats.days, 2);
+  assert.ok(Number.isFinite(stats.total));
 });
