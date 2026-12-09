@@ -35,6 +35,8 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 7. Landing page variants (12-08 night): A growth-sentence hero, B developer, C calm, on night/N5-landing (67e767c, 3 look rounds + 2 Fable rounds, build green). Review: https://dev.tail87069a.ts.net:4193/landing-variants/ (python server, not in ports.tsv). Merging as is would publish all 3 pages via Pages. Unverified claims: notarized, auto updates, data stays local; screenshots show October.
    - pick: 1 (rec) A plus B's "what it watches" block; 2 B; 3 C - branch: night/N5-landing
 
+8. Launch pack drafts (12-08 night) on night/N6-launch-pack (1abe095, 3 Fable rounds). Review: https://dev.tail87069a.ts.net:4193/launch-pack/. Recs: Show HN on the repo URL, first comment in your own words (HN bans generated text), r/macapps R1, launch Tue 12 Jan 2027 14:00 UTC. Blockers before launch: v33 freeze fix shipped, feedback token decision, README "Nothing leaves your Mac" is wrong, landing still "coming soon". Keep the pack off public main (playbook + price idea). DiskFox already does "what changed" - branch: night/N6-launch-pack
+
 ## Done recently (details in journal)
 - 11-29 alpha.27 build 28 shipped: review fixes (smaller-changes tail, ~/Builds and dev caches as Developer, footer day), "since <day>" on older rows, Finder icons in drill-downs; Sparkle, website, brew cask live
 - 11-29 O54 landed on local main (not pushed): 4 review bugs fixed (smaller-changes tail, ~/Builds, dev caches + generic icon, footer day), Mac tests green
