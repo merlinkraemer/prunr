@@ -147,7 +147,7 @@ export default async function handler(req, res) {
   if (typeof body === "string") {
     try { body = JSON.parse(body); } catch (_) { body = {}; }
   }
-  const email = (body && body.email ? String(body.email) : "").trim().toLowerCase();
+  const email = (body && typeof body.email === "string" ? body.email : "").trim().toLowerCase();
 
   if (email.length > MAX_EMAIL_LENGTH || !EMAIL_RE.test(email)) {
     return res.status(400).json({ error: "Please enter a valid email address." });

@@ -1,7 +1,7 @@
 import { requireAgentAuth } from "../../agent-feedback-auth.js";
 import { feedbackSummary, getFeedback, updateFeedback } from "../../feedback-store.js";
 
-const ID_RE = /^[0-9a-f-]{36}$/i;
+const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VALID_STATUSES = new Set(["new", "in_progress", "resolved", "ignored"]);
 const MAX_LABELS = 20;
 const MAX_LABEL_LENGTH = 64;
