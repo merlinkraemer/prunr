@@ -32,6 +32,9 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 5. alpha.28 note: after the update, taps on rows do nothing for ~5 min while the index rebuilds (v33) - rec: watch tester feedback - branch: none
 6. Mac tests quit Merlin's running Prunr: fixed 12-08 night on night/N1-test-host (812fa91, Test config with host id com.prunr.app.testhost; mac-queue PASS, Fable x2). You: on the Mac run xcodegen generate and commit pbxproj + scheme (Linux can't; CI Repo Checks diffs it and was already ~170 lines off). Earlier FAIL(65) jobs were branch bugs, already fixed on main - branch: night/N1-test-host
 
+7. Landing page variants (12-08 night): A growth-sentence hero, B developer, C calm, on night/N5-landing (67e767c, 3 look rounds + 2 Fable rounds, build green). Review: https://dev.tail87069a.ts.net:4193/landing-variants/ (python server, not in ports.tsv). Merging as is would publish all 3 pages via Pages. Unverified claims: notarized, auto updates, data stays local; screenshots show October.
+   - pick: 1 (rec) A plus B's "what it watches" block; 2 B; 3 C - branch: night/N5-landing
+
 ## Done recently (details in journal)
 - 11-29 alpha.27 build 28 shipped: review fixes (smaller-changes tail, ~/Builds and dev caches as Developer, footer day), "since <day>" on older rows, Finder icons in drill-downs; Sparkle, website, brew cask live
 - 11-29 O54 landed on local main (not pushed): 4 review bugs fixed (smaller-changes tail, ~/Builds, dev caches + generic icon, footer day), Mac tests green
