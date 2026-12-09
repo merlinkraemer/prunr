@@ -1,6 +1,6 @@
 # Prunr - state
 
-_Updated: 2026-12-08 by coordinator thread (on dev). Live state only, max ~80 lines. History: docs/journal.md, facts: memory, long-term: docs/product-roadmap-2026-09-07.md._
+_Updated: 2026-12-09 by prunr thread (claude-rc, on dev). Live state only, max ~80 lines. History: docs/journal.md, facts: memory, long-term: docs/product-roadmap-2026-09-07.md._
 
 ## Direction
 Stage: off ICE for the week of 7-11 Dec (Merlin 7 Dec: "do another prunr push"; PM go 8 Dec 14:18 UTC). Nightly runs armed, see ## Run. Linux version stays parked until Pad ships.
@@ -53,6 +53,8 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 Nightly run 8-10 Dec: see ## Run. Earlier: Q1-Q18 and O1-O52 done or folded into alpha.25 (journal). Open doubts carried from the hands-on build: O27a watcher churn from browser WAL (watch in feedback); O30a quiesce-timeout error copy needs Merlin if it ever shows.
 
 ## Rundown
-- 2026-12-08: off ICE for this week; nightly run armed through 10 Dec, cap 2, desk mac.
-- alpha.28 build 29 live on all three channels.
-- Local main docs commits ahead of origin (unpushed).
+- 2026-12-09: nightly run stopped (Merlin "nightly queue is over now"); weekly usage limit until 10 Dec 17:00 UTC. Night summary: docs/nights/2026-12-08.md.
+- Landed: nothing (landing tight). On branches: N1 test host (mac PASS), N2 v33 freeze fix + O51 bench (not Mac-validated), N3 demo GIFs (render pending), N4 security (website 20/20), N5 landing variants, N6 launch pack, N7 fuzz (WIP, stopped by limit).
+- Open Mac jobs (pending, wait for macOS): N2 c1250c1 test, N2-O51 88abf12 test, N2-bench test, N3 render x2. Earlier N2 runs timed out (leftover remote shells, killed 12-09 01:40Z).
+- Review: https://dev.tail87069a.ts.net:4193/landing-variants/ and :4193/launch-pack/
+- alpha.28 build 29 live on all three channels. Local main docs commits ahead of origin (unpushed).

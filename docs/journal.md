@@ -393,3 +393,4 @@
 2026-12-09 00:23 coordinator thread nightly tick: N6 done night/N6-launch-pack 1abe095 (Fable x3, Waiting 8); N7 started; mac lane held by pad sim-seed-shots since 23:19Z, N2/N3 jobs wait
 2026-12-09 00:36 coordinator thread nightly: N2 done on branches (not Mac-validated, 4 timeouts); weekly usage limit hit, resets 2026-12-10 17:00 UTC; N7 stopped mid-work, N3 waits on mac-queue; run paused
 2026-12-09 01:40 coordinator thread mac: 20 leftover N2 test shells (10 jobs x retry loops, up to 7h old) were still running on the Mac in parallel - mac-queue timeout kills only the local ssh, the remote bash keeps looping; this explains the 2700s timeouts and the second Prunr copy. Killed them; pending N2 jobs incl. plain-main control now run clean. Nightly stays stopped (Merlin 9 Dec), weekly limit until 10 Dec 17:00 UTC
+2026-12-09 04:19 prunr thread state sync per PM (claude-rc move): STATE Updated/Rundown refreshed, night summary docs/nights/2026-12-08.md
