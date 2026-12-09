@@ -24,24 +24,33 @@ export async function recordDownload(event) {
   ]);
 }
 
+// Own data property even for names like "__proto__", which a plain assignment
+// would turn into a prototype swap.
+function setOwn(target, name, value) {
+  Object.defineProperty(target, name, { value, enumerable: true, writable: true, configurable: true });
+}
+
 function groupDayCounters(flat) {
   const day = { total: 0, src: {}, ua: {}, ref: {} };
   for (let i = 0; i < flat.length; i += 2) {
-    const field = flat[i];
+    const field = String(flat[i]);
     const count = Number(flat[i + 1]);
+    if (!Number.isFinite(count)) continue;
     if (field === "total") {
       day.total = count;
       continue;
     }
     const separator = field.indexOf(":");
     const group = field.slice(0, separator);
-    if (day[group]) day[group][field.slice(separator + 1)] = count;
+    if (separator > 0 && ["src", "ua", "ref"].includes(group)) setOwn(day[group], field.slice(separator + 1), count);
   }
   return day;
 }
 
 function addInto(target, counts) {
-  for (const [name, count] of Object.entries(counts)) target[name] = (target[name] || 0) + count;
+  for (const [name, count] of Object.entries(counts)) {
+    setOwn(target, name, (Object.hasOwn(target, name) ? target[name] : 0) + count);
+  }
 }
 
 export async function downloadStats({ days }) {

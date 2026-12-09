@@ -5,6 +5,16 @@
 // Setup: docs/brevo-welcome-email.md
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_EMAIL_LENGTH = 254;
+
+function escapeHtml(value) {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
 
 const DEFAULT_DOWNLOAD_URL = "https://merlinkraemer.github.io/prunr/download.html";
 const DEFAULT_NOTIFY_EMAIL = "merlinkraemer@gmail.com";
@@ -109,7 +119,7 @@ async function sendOwnerNotification(apiKey, signupEmail) {
     to: [{ email: notifyEmail }],
     subject: `Prunr alpha signup: ${signupEmail}`,
     textContent: `New alpha signup\n\nEmail: ${signupEmail}\nTime: ${when}\n`,
-    htmlContent: `<p>New alpha signup</p><p><strong>Email:</strong> ${signupEmail}<br><strong>Time:</strong> ${when}</p>`,
+    htmlContent: `<p>New alpha signup</p><p><strong>Email:</strong> ${escapeHtml(signupEmail)}<br><strong>Time:</strong> ${when}</p>`,
   });
 }
 
@@ -137,9 +147,9 @@ export default async function handler(req, res) {
   if (typeof body === "string") {
     try { body = JSON.parse(body); } catch (_) { body = {}; }
   }
-  const email = (body && body.email ? String(body.email) : "").trim().toLowerCase();
+  const email = (body && typeof body.email === "string" ? body.email : "").trim().toLowerCase();
 
-  if (!EMAIL_RE.test(email)) {
+  if (email.length > MAX_EMAIL_LENGTH || !EMAIL_RE.test(email)) {
     return res.status(400).json({ error: "Please enter a valid email address." });
   }
 
