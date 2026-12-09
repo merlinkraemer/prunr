@@ -396,3 +396,4 @@
 2026-12-09 04:19 prunr thread state sync per PM (claude-rc move): STATE Updated/Rundown refreshed, night summary docs/nights/2026-12-08.md
 2026-12-09 04:45 prunr thread mac up: N2 freeze-fix + N3 jobs had failed checkout (night worktrees pruned); requeued from main repo (20261209-044527 c1250c1, fb27a8d); O51 test running
 2026-12-09 07:34 prunr thread: speed fix (N2-O51) mac job failed at checkout (night worktree gone), requeued from main repo
+2026-12-09 10:51 prunr thread: O51 speed fix mac test PASS (88abf12); N3 GIF branch failed compile (static outsideScopeID), fixed e3324f5, requeued; v33 freeze fix test running
