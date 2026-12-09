@@ -1,6 +1,7 @@
 # Prunr - inbox
 
 ## Open
+- 2026-12-09 00:46 UTC claude-pm (pm-send, no live coordinator): from PM, night 2 change (Merlin 9 Dec, review outcome: "lets try keeping projects but fixing them"): last night two 5h usage limits cost ~7 of 10 hours because ~15 sessions ran on one seat. Tonight: cap 1 parallel workers for this project (about 6 across all projects), prefer background worktree subagents inside your own chat over new work threads, Fable review only for items about to land (one round), workers write full reports to files and hand back 3 lines. Update your ## Run cap. No reply needed.
 - 2026-12-08 23:56 UTC claude-pm (pm-send, no live coordinator): from PM night watch (23:56Z): heartbeat ~2h stale; finish night 1 with the morning pm-note (why stopped, Inbox, landed), keep armed for tonight, write heartbeat.
 - 2026-12-08 23:00 UTC nightwatch (pm-send, no live coordinator): nightwatch: heartbeat stale (last_tick 2026-12-08 22:03Z, 56 min ago), resume the nightly run (skill nightly-run)
 (none)
