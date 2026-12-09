@@ -399,3 +399,4 @@
 2026-12-09 10:51 prunr thread: O51 speed fix mac test PASS (88abf12); N3 GIF branch failed compile (static outsideScopeID), fixed e3324f5, requeued; v33 freeze fix test running
 2026-12-09 13:59 prunr thread nightly: armed 9 Dec per PM (seat, cap 1, desk mac); targets T1-T5, 18 backlog; N3 GIF test PASS after one-line fix; v33 freeze fix 3x timeout = real hang
 2026-12-09 14:49 prunr thread nightly: T1 done - freeze-fix hang was a test bug (test-only fix, Mac PASS, Fable ok), N2-v33-rebuild 1d16358; T2 done - N1 regen on Mac, PASS, merged to local main 7a4751f; T3 GIF worker started (104 frames rendered)
+2026-12-09 16:23 prunr thread nightly: T3 done - 12 GIFs + mp4s, review :4193/demo-gifs/, N3 b4f74ce (Mac 557 tests PASS); merged main Mac PASS; restored :4193 landing-variants + launch-pack pages; T4 fuzz worker started

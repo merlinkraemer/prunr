@@ -37,6 +37,9 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 
 8. Launch pack drafts (12-08 night) on night/N6-launch-pack (1abe095, 3 Fable rounds). Review: https://dev.tail87069a.ts.net:4193/launch-pack/. Recs: Show HN on the repo URL, first comment in your own words (HN bans generated text), r/macapps R1, launch Tue 12 Jan 2027 14:00 UTC. Blockers before launch: v33 freeze fix shipped, feedback token decision, README "Nothing leaves your Mac" is wrong, landing still "coming soon". Keep the pack off public main (playbook + price idea). DiskFox already does "what changed" - branch: night/N6-launch-pack
 
+9. Demo GIFs (12-09 night): 12 looping GIFs (6 scenes, dark + light, 0.4-1 MB each) plus mp4s. Review: https://dev.tail87069a.ts.net:4193/demo-gifs/ . Report: docs/nights/2026-12-09-T3-demo-gifs.md (6 caption changes listed)
+   - pick: 1 (rec) ship open, drill and cleanup for social + README, drop the week GIF, cut the faded last row, add a disk glyph to the menu bar pill; 2 keep all 6 as is - branch: night/N3-demo-gifs
+
 ## Done recently (details in journal)
 - 11-29 alpha.27 build 28 shipped: review fixes (smaller-changes tail, ~/Builds and dev caches as Developer, footer day), "since <day>" on older rows, Finder icons in drill-downs; Sparkle, website, brew cask live
 - 11-29 O54 landed on local main (not pushed): 4 review bugs fixed (smaller-changes tail, ~/Builds, dev caches + generic icon, footer day), Mac tests green
