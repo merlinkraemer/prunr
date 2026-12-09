@@ -1,0 +1,12 @@
+{
+  "mode": "product",
+  "protected_branches": [
+    "main",
+    "master"
+  ],
+  "protected_commands": [
+    "scripts/release",
+    "scripts/deploy",
+    "upload-.*prod"
+  ]
+}
