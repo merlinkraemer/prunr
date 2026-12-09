@@ -41,7 +41,9 @@ function groupDayCounters(flat) {
 }
 
 function addInto(target, counts) {
-  for (const [name, count] of Object.entries(counts)) target[name] = (target[name] || 0) + count;
+  for (const [name, count] of Object.entries(counts)) {
+    target[name] = (Object.hasOwn(target, name) ? target[name] : 0) + count;
+  }
 }
 
 export async function downloadStats({ days }) {

@@ -227,3 +227,17 @@ test("brew resolves the link with HEAD, which counts once", async () => {
   assert.equal(events.length, before + 1);
   assert.equal(JSON.parse(events[0]).ua, "brew");
 });
+
+test("download stats survive src tags named like Object.prototype members", async () => {
+  hashes.clear();
+  days.clear();
+  for (const src of ["constructor", "tostring", "valueof", "__proto__"]) {
+    await downloadHandler(downloadRequest({ query: { src } }), response());
+  }
+  const res = response();
+  await statsHandler({ method: "GET", query: {}, headers: { authorization: "Bearer stats-token" } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.src.constructor, 1);
+  assert.equal(res.body.src.tostring, 1);
+  assert.equal(typeof res.body.src.constructor, "number");
+});
