@@ -400,3 +400,4 @@
 2026-12-09 13:59 prunr thread nightly: armed 9 Dec per PM (seat, cap 1, desk mac); targets T1-T5, 18 backlog; N3 GIF test PASS after one-line fix; v33 freeze fix 3x timeout = real hang
 2026-12-09 14:49 prunr thread nightly: T1 done - freeze-fix hang was a test bug (test-only fix, Mac PASS, Fable ok), N2-v33-rebuild 1d16358; T2 done - N1 regen on Mac, PASS, merged to local main 7a4751f; T3 GIF worker started (104 frames rendered)
 2026-12-09 16:23 prunr thread nightly: T3 done - 12 GIFs + mp4s, review :4193/demo-gifs/, N3 b4f74ce (Mac 557 tests PASS); merged main Mac PASS; restored :4193 landing-variants + launch-pack pages; T4 fuzz worker started
+2026-12-09 16:32 prunr thread nightly: T4 fuzz done on N7-fuzz e6adc74 (12 findings, 7 fixed, website 39 green; Mac 5b05a74 pending); T5 A/B bench requeued back to back (bench-main + O51); backlog docs worker started (B17 B18 B19 B23 B26 B28)
