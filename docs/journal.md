@@ -394,3 +394,4 @@
 2026-12-09 00:36 coordinator thread nightly: N2 done on branches (not Mac-validated, 4 timeouts); weekly usage limit hit, resets 2026-12-10 17:00 UTC; N7 stopped mid-work, N3 waits on mac-queue; run paused
 2026-12-09 01:40 coordinator thread mac: 20 leftover N2 test shells (10 jobs x retry loops, up to 7h old) were still running on the Mac in parallel - mac-queue timeout kills only the local ssh, the remote bash keeps looping; this explains the 2700s timeouts and the second Prunr copy. Killed them; pending N2 jobs incl. plain-main control now run clean. Nightly stays stopped (Merlin 9 Dec), weekly limit until 10 Dec 17:00 UTC
 2026-12-09 04:19 prunr thread state sync per PM (claude-rc move): STATE Updated/Rundown refreshed, night summary docs/nights/2026-12-08.md
+2026-12-09 04:45 prunr thread mac up: N2 freeze-fix + N3 jobs had failed checkout (night worktrees pruned); requeued from main repo (20261209-044527 c1250c1, fb27a8d); O51 test running
