@@ -397,3 +397,4 @@
 2026-12-09 04:45 prunr thread mac up: N2 freeze-fix + N3 jobs had failed checkout (night worktrees pruned); requeued from main repo (20261209-044527 c1250c1, fb27a8d); O51 test running
 2026-12-09 07:34 prunr thread: speed fix (N2-O51) mac job failed at checkout (night worktree gone), requeued from main repo
 2026-12-09 10:51 prunr thread: O51 speed fix mac test PASS (88abf12); N3 GIF branch failed compile (static outsideScopeID), fixed e3324f5, requeued; v33 freeze fix test running
+2026-12-09 13:59 prunr thread nightly: armed 9 Dec per PM (seat, cap 1, desk mac); targets T1-T5, 18 backlog; N3 GIF test PASS after one-line fix; v33 freeze fix 3x timeout = real hang
