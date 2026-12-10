@@ -100,6 +100,11 @@ final class WatcherChurnTests: PrunrTestCase {
                     manager?.recordFileWatcherChangeBatch(batch)
                 }
                 watcher.start()
+                // Always tear the stream and DB observer down, even if a step throws.
+                defer {
+                    watcher.stop()
+                    pool.remove(transactionObserver: counter)
+                }
                 try await Task.sleep(for: .milliseconds(500))
 
                 let scheduleBefore = manager.recentChangeRefreshScheduleCount
@@ -128,7 +133,6 @@ final class WatcherChurnTests: PrunrTestCase {
                 // Let the pipeline drain: latency 1 s + debounce 1.5 s + work.
                 try await Task.sleep(for: .seconds(5))
                 watcher.stop()
-                pool.remove(transactionObserver: counter)
 
                 let reschedTotal = manager.recentChangeRefreshRescheduleCount - reschedBefore
                 func f(_ v: Double) -> String { String(format: "%.1f", v) }
