@@ -5,19 +5,12 @@ import GRDB
 /// v32 -> v33 (`v33_developer_tool_caches`) on a database shaped like a real
 /// install: thousands of paths in many deep directories, a classified working
 /// set, category totals, snapshots and 30 days of journal history. Synthetic
-/// paths only (`FixtureLibrary.home`).
+/// paths only (the test host's isolated home).
 final class MigrationV33RealShapeTests: PrunrTestCase {
-    private let home = FixtureLibrary.home
-
-    override func setUp() {
-        super.setUp()
-        FixtureLibrary.useSyntheticHome()
-    }
-
-    override func tearDown() {
-        FixtureLibrary.restoreProductionHome()
-        super.tearDown()
-    }
+    /// The migration classifies with the process home (`GrowthCategory.classify`
+    /// default), which under the test host is an isolated temp directory, never
+    /// the owner's home. The fixture's paths live under it.
+    private let home = FileManager.default.homeDirectoryForCurrentUser.path
 
     // MARK: - Fixture
 
