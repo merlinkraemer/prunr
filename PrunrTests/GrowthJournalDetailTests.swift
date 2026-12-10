@@ -223,7 +223,7 @@ final class GrowthJournalDetailTests: PrunrTestCase {
             category: .other,
             rootPath: Self.place,
             netBytes: netBytes,
-            grossBytes: abs(netBytes),
+            grossBytes: clampedAbs(netBytes),
             day: day,
             time: day,
             isApproximateTime: true,
@@ -264,6 +264,21 @@ final class GrowthJournalDetailTests: PrunrTestCase {
             PlacePageNotes.lines(span: grew, changes: PlaceChanges(children: nil, currentBytes: 0), calendar: calendar),
             ["Gone now \u{00B7} grew \(formattedBytes(27 * gb)) on Thu 29 Oct"]
         )
+    }
+
+    func testNotesDoNotTrapOnInt64Extremes() {
+        let calendar = utc()
+        let low = PlaceChangeSpan(episode: episode(netBytes: Int64.min, day: date(26, 0)), calendar: calendar)
+        let high = PlaceChangeSpan(episode: episode(netBytes: Int64.max, day: date(26, 0)), calendar: calendar)
+        let lines = PlacePageNotes.lines(span: low, changes: PlaceChanges(children: nil, currentBytes: 5), calendar: calendar)
+        XCTAssertEqual(lines.first?.hasPrefix("Now"), true)
+        XCTAssertTrue(lines.first?.contains("shrank 9223372.0 TB") == true)
+        XCTAssertEqual(
+            PlacePageNotes.lines(span: low, changes: PlaceChanges(children: nil, currentBytes: 0), calendar: calendar),
+            ["Gone, was about 9223372.0 TB"]
+        )
+        XCTAssertTrue(PlacePageNotes.lines(span: high, changes: PlaceChanges(children: nil, currentBytes: 5), calendar: calendar)
+            .first?.contains("grew 9223372.0 TB") == true)
     }
 
     @MainActor

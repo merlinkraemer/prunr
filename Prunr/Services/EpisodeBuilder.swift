@@ -325,7 +325,7 @@ enum WeeklyChange: Equatable, Sendable {
             return
         }
         let net = feed.weekNetBytes
-        self = abs(net) < GrowthJournalService.presentationFloorBytes ? .none : .bytes(net)
+        self = net.magnitude < UInt64(GrowthJournalService.presentationFloorBytes) ? .none : .bytes(net)
     }
 
     /// The amount on the header's right edge: "—", "+48 GB" or "−3 GB".

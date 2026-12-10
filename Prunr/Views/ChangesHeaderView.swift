@@ -109,7 +109,7 @@ struct WeeklyChangeRow: View {
         case .none:
             return "No change this week"
         case .bytes(let net):
-            return "This week \(net > 0 ? "up" : "down") \(formattedBytes(abs(net)))"
+            return "This week \(net > 0 ? "up" : "down") \(formattedBytes(clampedAbs(net)))"
         }
     }
 }
