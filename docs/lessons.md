@@ -1,86 +1,41 @@
 # Lessons
 
-## Xcode toolchain gap: local 26.4 vs CI/runner 16.4 (2026-06-02)
+## Never hand non-Sendable values across an async DB boundary (2026-06-02)
 
-**Symptom:** Code builds and ships fine locally but the GitHub `macos-15` runner
-(Xcode 16.4) fails to compile it. CI (`ci.yml`) had been red on *every* run since
-May 26 for this reason, masked because releases were cut locally.
+**Symptom:** Code built locally (Xcode 26.4) but the GitHub runner of the time (`macos-15`, Xcode 16.4) failed with cascade errors like `value of tuple type '()' has no member 'count'`. CI was red on every run from May 26 because releases were cut locally.
 
-**Root cause:** Returning a non-`Sendable` type (e.g. GRDB `[Row]`) directly out
-of an `async` `dbPool.read { ... }` closure. The async `read` requires its result
-be `Sendable`. Xcode 26.4's checker tolerates it; 16.4 rejects the overload and
-infers the closure result as `()`, surfacing as cascade errors like
-`value of tuple type '()' has no member 'count'`.
+**Root cause:** Returning a non-`Sendable` type (GRDB `[Row]`) out of an `async` `dbPool.read { ... }` closure. Xcode 26.4 tolerates it; 16.4 rejects the overload and infers the closure result as `()`.
 
-**Fix / rule:** Never hand a `Row` (or any non-`Sendable` value) across an async
-`read`/`write` boundary. Map to a `Sendable` tuple/struct *inside* the closure:
-`...read { db in try Row.fetchAll(...).map { (a: $0["a"] ?? "", b: $0["b"] ?? 0) } }`.
-Every other read in `DatabaseManager.swift` already did this — the two that
-didn't (plus one test) are what broke.
+**Rule:** Map to a `Sendable` tuple/struct inside the closure: `...read { db in try Row.fetchAll(...).map { (a: $0["a"] ?? "", b: $0["b"] ?? 0) } }`.
 
-**Verify-on-26.4 caveat:** A clean local build on 26.4 does NOT prove CI passes.
-For anything that must build on the runner, treat 16.4 as the target. Production
-releases are built on the runner (Xcode 16.4) too — so this is also a shipped-
-binary concern, not just CI.
+**Caveat:** A clean local build does not prove CI passes; build what ships on the runner that ships it. Current state: `build-and-test` and `release.yml` run on `macos-26` (Xcode 26, needed for `NSGlassEffectView`); only the lint and repo-check jobs stay on `macos-15`. The old 16.4 gap no longer applies to the app build, but the Sendable rule stands.
 
 ## CI build/test must not require signing (2026-06-02)
 
-The `ci.yml` Build And Test job ran `make build`/`make test` with automatic
-signing, which fails on a runner with no certs ("No Mac Development signing
-certificate"). A plain build/test needs no signed binary. The Makefile now takes
-`XCODE_EXTRA_FLAGS`; CI sets `CODE_SIGNING_ALLOWED=NO`. Only the release workflow
-imports signing certs.
+A plain build/test needs no signed binary; automatic signing fails on a runner with no certs. The Makefile takes `XCODE_EXTRA_FLAGS` and CI sets `CODE_SIGNING_ALLOWED=NO`. Only the release workflow imports signing certs.
 
-## Remote-tester diagnostics must be self-serve, not `log show` (2026-06-03)
+## Remote-tester diagnostics must be self-serve (2026-06-03)
 
-**Correction:** I first shipped CPU instrumentation as os_signpost + `Logger`
-notices on a `com.prunr.perf` subsystem, with instructions to read it via
-`log show`/`log stream`. The user rejected it: there's no way to pull logs off an
-alpha tester's machine without hand-holding them through Terminal.
+**Correction:** CPU instrumentation shipped as os_signpost + `Logger` on `com.prunr.perf`, read via `log show`. Rejected: there is no way to pull logs off an alpha tester's machine without walking them through Terminal.
 
-**Rule:** For a distributed app with non-technical testers, telemetry has to reach
-you *without touching their machine*. Lowest-friction option that fits a handful
-of testers: an in-app button that appends a snapshot to an on-disk file and
-reveals it in Finder so they can send it (WhatsApp/email). No backend, no
-Terminal. See `DiagnosticsReporter` (PerfSignpost.swift) → Settings →
-Troubleshooting → "Generate Diagnostics Report"; file at
-`~/Library/Logs/Prunr/diagnostics.log`. The file is dense/structured (pasted into
-Claude), not human-pretty. Periodic 30-min window lines + a manual full snapshot
-on button hit. CPU sampled via mach `thread_basic_info` every 20s.
+**Rule:** For non-technical testers, telemetry must reach you without touching their machine. Fits a handful of testers: an in-app button that writes a snapshot file and reveals it in Finder so they can send it. See `DiagnosticsReporter` (PerfSignpost.swift), Settings > Troubleshooting > "Generate Diagnostics Report", file at `~/Library/Logs/Prunr/diagnostics.log`. Dense and structured (meant to be pasted into Claude): 30-minute window lines plus a manual full snapshot; CPU sampled via mach `thread_basic_info` every 20 s.
 
 ## Hidden SwiftUI views are live views (2026-08-22)
 
-**Symptom:** Hovering empty space highlighted an unrelated category, and the app
-could keep doing unnecessary UI work while the panel was open.
+**Symptom:** Hovering empty space highlighted an unrelated category, and the app did unnecessary UI work while the panel was open.
 
-**Root cause:** A zero-sized, transparent background used to pre-warm drilldown
-branches permanently instantiated a second list tree. Its `onHover` handlers
-shared state with the visible list, and hiding it did not remove its tracking
-areas or rendering work.
+**Root cause:** A zero-sized transparent background used to pre-warm drilldown branches permanently instantiated a second list tree whose `onHover` handlers shared state with the visible list. Hiding it did not remove its tracking areas or rendering work.
 
-**Rule:** Do not retain invisible duplicate SwiftUI trees for pre-warming. Any
-warmup must be one-shot and removed before interaction; treat transparent or
-zero-sized views as live until proven otherwise.
+**Rule:** No invisible duplicate SwiftUI trees for pre-warming. Warmup must be one-shot and removed before interaction; treat transparent or zero-sized views as live until proven otherwise.
 
-## Target the named control, not a same-looking one (2026-08-22)
+## Confirm which control a request names (2026-08-22)
 
-**Correction:** “Back button” referred to the drilldown navigation control, not
-the visually identical onboarding chevron.
+"Back button" meant the drilldown navigation control, not the visually identical onboarding chevron. When a request names a navigation context, locate and confirm that interaction path before editing; do not infer the target from shared iconography.
 
-**Rule:** When a request names a navigation context, locate and confirm that
-interaction path before editing; do not infer the target from shared iconography.
+A `contentShape` larger than a view's layout bounds does not create a bigger hit target when an ancestor constrains hit testing. Use a real frame for the required size and compensate surrounding layout when the visuals must stay fixed.
 
-**Follow-up rule:** A `contentShape` that exceeds a view's layout bounds does
-not create an effective larger target when an ancestor constrains hit testing.
-Use a real frame for the required target size and compensate surrounding layout
-when visuals must remain fixed.
+## GRDB's default foreign key check scans the whole DB (2026-11-03)
 
-## GRDB default foreign key check scans the whole DB (2026-11-03)
+v26 and v27 only create empty tables, yet on a real 4.4M-path DB each took 7-9 s at first launch: GRDB's default `foreignKeyChecks: .deferred` runs `PRAGMA foreign_key_check` over the entire database after every migration.
 
-**What happened:** v26 and v27 only create empty tables, yet on a real 4.4M-path
-DB each took 7-9 s at first launch. GRDB's default `foreignKeyChecks: .deferred`
-runs `PRAGMA foreign_key_check` over the entire database after every migration.
-
-**Rule:** Register migrations that do not touch existing rows (CREATE TABLE,
-CREATE INDEX, new empty tables) with `foreignKeyChecks: .immediate`. Measure new
-migrations on a real-sized DB copy (`ReplayHarnessTests` real-DB test).
+**Rule:** Register migrations that do not touch existing rows (CREATE TABLE, CREATE INDEX, new empty tables) with `foreignKeyChecks: .immediate`. Measure new migrations on a real-sized DB copy (`ReplayHarnessTests` real-DB test).
