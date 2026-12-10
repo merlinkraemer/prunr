@@ -87,7 +87,7 @@ final class LowDiskThresholdTests: XCTestCase {
 
     func testRewriteGateBoundaries() {
         XCTAssertTrue(DatabaseCleanupService.hasDiskForRewrite(requiredBytes: 0, availableBytes: 0))
-        XCTAssertTrue(DatabaseCleanupService.hasDiskForRewrite(requiredBytes: 0, availableBytes: nil) == false, "unknown free space never proceeds")
+        XCTAssertFalse(DatabaseCleanupService.hasDiskForRewrite(requiredBytes: 0, availableBytes: nil), "unknown free space never proceeds")
         XCTAssertTrue(DatabaseCleanupService.hasDiskForRewrite(requiredBytes: 100, availableBytes: 100))
         XCTAssertFalse(DatabaseCleanupService.hasDiskForRewrite(requiredBytes: 100, availableBytes: 99))
         XCTAssertTrue(DatabaseCleanupService.hasDiskForRewrite(requiredBytes: 100, availableBytes: 101))

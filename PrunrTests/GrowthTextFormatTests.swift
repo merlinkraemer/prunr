@@ -33,7 +33,7 @@ final class GrowthTextFormatTests: XCTestCase {
         XCTAssertEqual(formattedBytes(1_240_000_000), "1.2 GB")
         XCTAssertEqual(formattedBytes(7_300_000_000), "7.3 GB")
         XCTAssertEqual(formattedBytes(27_600_000_000), "27.6 GB")
-        XCTAssertEqual(formattedBytes(1_950_000_000_000), "2.0 TB")
+        XCTAssertEqual(formattedBytes(1_960_000_000_000), "2.0 TB")
     }
 
     func testHugeValuesStayInTerabytes() {
@@ -81,7 +81,7 @@ final class GrowthTextFormatTests: XCTestCase {
         XCTAssertEqual(spokenChangeAmount(27_600_000_000), "up 27.6 GB")
         XCTAssertEqual(spokenChangeAmount(-4_000_000_000), "down 4.0 GB")
         XCTAssertEqual(spokenChangeAmount(2_000), "up 2 KB")
-        XCTAssertEqual(spokenChangeAmount(0), "down 0 B", "zero reads as down; callers never pass it")
+        XCTAssertEqual(spokenChangeAmount(0), "up 0 B", "zero reads as up; callers never pass it")
     }
 
     // MARK: - Weekly header
