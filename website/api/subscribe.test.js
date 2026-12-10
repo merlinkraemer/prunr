@@ -65,11 +65,11 @@ function installRedisMock({ down = false } = {}) {
   global.fetch = async (url, options = {}) => {
     if (url !== "https://kv.example.test") return realFetch(url, options);
     if (down) throw new Error("connect refused");
-    const [cmd, key, arg] = JSON.parse(options.body);
+    const [cmd, key, ...args] = JSON.parse(options.body);
     commands.push([cmd, key]);
     let result = null;
+    if (cmd === "SET") { if (!counts.has(key)) { counts.set(key, 0); ttls.set(key, args[2]); result = "OK"; } }
     if (cmd === "INCR") { counts.set(key, (counts.get(key) || 0) + 1); result = counts.get(key); }
-    if (cmd === "EXPIRE") { if (!ttls.has(key)) ttls.set(key, arg); result = 1; }
     if (cmd === "TTL") result = ttls.get(key) ?? -1;
     return { ok: true, status: 200, json: async () => ({ result }) };
   };
@@ -131,6 +131,14 @@ test("subscribe fails open when the rate limit store is down or unconfigured", a
     assert.equal((await subscribeFrom("1.1.1.1", "down@example.test")).statusCode, 200);
   } finally { redis.restore(); }
   assert.equal((await subscribeFrom("1.1.1.1", "unconfigured@example.test")).statusCode, 200);
+});
+
+test("blocked requests do not consume the global signup budget", async () => {
+  const redis = installRedisMock();
+  try {
+    for (let i = 0; i < 30; i++) await subscribeFrom("6.6.6.6", `spam${i}@example.test`);
+    assert.equal(redis.counts.get("subscribe:rate:global"), 10);
+  } finally { redis.restore(); }
 });
 
 test("invalid emails are rejected before touching the rate limit store", async () => {

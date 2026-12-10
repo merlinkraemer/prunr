@@ -32,23 +32,29 @@ function digest(value) {
 }
 
 async function hit(key, windowSeconds, max) {
-  const count = await redisCommand("INCR", key);
-  // NX: only set the TTL when none exists, so a crash after INCR cannot leave an immortal key.
-  await redisCommand("EXPIRE", key, windowSeconds, "NX");
+  // SET NX EX seeds the window with its TTL first; INCR keeps that TTL, so no key outlives its window.
+  await redisCommand("SET", key, 0, "EX", windowSeconds, "NX");
+  const count = Number(await redisCommand("INCR", key));
   if (count <= max) return 0;
   const ttl = Number(await redisCommand("TTL", key));
   return ttl > 0 ? ttl : windowSeconds;
 }
 
 // Returns 0 when allowed, otherwise the Retry-After seconds.
+// Checked in order, stopping at the first block: a blocked IP or email never
+// counts toward the global budget, so one client cannot exhaust it for everyone.
 async function checkSignupRateLimit(ip, email) {
   try {
-    const waits = await Promise.all([
-      hit(`subscribe:rate:ip:${digest(ip)}`, RATE_WINDOW_SECONDS, RATE_MAX_PER_IP),
-      hit(`subscribe:rate:email:${digest(email)}`, RATE_WINDOW_SECONDS, RATE_MAX_PER_EMAIL),
-      hit("subscribe:rate:global", RATE_GLOBAL_WINDOW_SECONDS, RATE_MAX_GLOBAL),
-    ]);
-    return Math.max(...waits);
+    const limits = [
+      [`subscribe:rate:ip:${digest(ip)}`, RATE_WINDOW_SECONDS, RATE_MAX_PER_IP],
+      [`subscribe:rate:email:${digest(email)}`, RATE_WINDOW_SECONDS, RATE_MAX_PER_EMAIL],
+      ["subscribe:rate:global", RATE_GLOBAL_WINDOW_SECONDS, RATE_MAX_GLOBAL],
+    ];
+    for (const [key, windowSeconds, max] of limits) {
+      const wait = await hit(key, windowSeconds, max);
+      if (wait > 0) return wait;
+    }
+    return 0;
   } catch (err) {
     console.error("Subscribe rate limit unavailable, allowing request:", err.message);
     return 0;
