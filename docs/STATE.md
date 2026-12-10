@@ -4,11 +4,9 @@ _Updated: 2026-12-10 by prunr thread (claude-rc, on dev). Live state only, max ~
 
 ## Direction
 Stage: off ICE for the week of 7-11 Dec (Merlin 7 Dec: "do another prunr push"; PM go 8 Dec 14:18 UTC). Nightly runs armed, see ## Run
-nightly: armed 2026-12-10 | mode seat | cap 2 | desk mac
-sprint: 13:50-17:00 UTC (seat weekly resets 17:00 UTC; PM wrap at 17:00, workers commit WIP)
-rules: workers timeboxed 2h; double review on anything landing, Fable on risky/important; non-visual verified work lands on local main (never pushed); scan/storage logic and anything user-visible stays on a branch; Merlin's open picks (STATE 3,5,7,8,9) not built on; Mac only via mac-queue; nothing pushed, released, deployed or sent.
-targets: T1 safe upgrades - B2 v32->v33 migration test from a real-shaped snapshot + B6 DB size growth over 90 simulated days · T2 long scans - B5 full-scan perf harness on a synthetic tree + B29 memory/leak check of a long scan (mac-queue) · T3 subscribe endpoint rate limit (website backend)
-backlog: B3 growth-sentence formatter edge-case tests · B4 low-disk alert threshold tests · flaky PerfBaselineTests.testPerfFeedRebuildOnFixture · B7 O27a watcher churn harness + report · B8 Swift 6 strict-concurrency audit (branch) · B9 Xcode 16.4 runner check · B10 dead-code report · B11 coverage report + gaps · B13 localization readiness audit
+nightly: stopped 2026-12-10 (sprint 13:50-17:00 UTC, seat, cap 2, desk mac; stopped by PM). Summary: docs/nights/2026-12-10.md
+open: night/N10-all (data-safety tests, Int64.min crash fix, flaky perf test root fix, watcher churn harness, feedback + legacy migration tests; 2 Fable rounds applied) waits on Mac job 20261210-162013-prunr-dac3d0d71-test; land on local main when it passes (non-visual), read the B6 DB growth table first.
+backlog left: none from the 10 Dec list; next candidates from docs/audits/ (dead code removal, older migration tests).
 
 ## Ship target
 A stranger downloads the alpha (website or Homebrew) and gets a one-glance answer to "what grew". Current: alpha.28 build 29 live since 2026-11-30 (Sparkle, website, brew cask). Next done criterion: tester feedback on alpha.25-27 shows the core screen answers it, no new bugs.
@@ -36,6 +34,11 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 
 9. Demo GIFs (Merlin 12-10): too automated, he records his own. night/N3-demo-gifs parked (renderer kept as tooling).
 
+10. New from night 10 Dec (rec first):
+   a. Signup rate limit landed on local main (website tests 47/47, Fable reviewed). Goes live only with a Vercel API deploy - rec: deploy together with the feedback token change (item 3) - branch: main
+   b. Browsers writing nonstop cost ~1 refresh/s while busy: ignore -wal/-shm/-journal files in the watcher noise filter (scan logic) - rec: yes, small - branch: none yet
+   c. Sizes just under a unit read "1000 KB" instead of "1 MB" (copy) - rec: fix - branch: none yet
+
 ## Done recently (details in journal)
 - 11-29 alpha.27 build 28 shipped: review fixes (smaller-changes tail, ~/Builds and dev caches as Developer, footer day), "since <day>" on older rows, Finder icons in drill-downs; Sparkle, website, brew cask live
 - 11-29 O54 landed on local main (not pushed): 4 review bugs fixed (smaller-changes tail, ~/Builds, dev caches + generic icon, footer day), Mac tests green
@@ -51,6 +54,7 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 Nightly run 8-10 Dec: see ## Run. Earlier: Q1-Q18 and O1-O52 done or folded into alpha.25 (journal). Open doubts carried from the hands-on build: O27a watcher churn from browser WAL (watch in feedback); O30a quiesce-timeout error copy needs Merlin if it ever shows.
 
 ## Rundown
+- 2026-12-10 sprint: signup rate limit + long-scan perf/leak tests + code audits landed locally; data-safety tests and a rare crash fix wait on one Mac run (night/N10-all). Mac queue was the bottleneck (150 MB result copy per job).
 - 2026-12-10: night 9 Dec done. Landed locally (not pushed): Mac tests no longer quit Prunr, fuzz hardening + footer crash fix, research docs (competitors, App Store vs DMG, pricing). Main Mac PASS.
 - Ready to pick: v33 freeze fix (Mac PASS, land rec), demo GIFs, landing variants, launch pack. O51 speed fix: drop (slower on scattered dirs).
 - Review: https://dev.tail87069a.ts.net:4193/demo-gifs/ , :4193/landing-variants/ , :4193/launch-pack/
