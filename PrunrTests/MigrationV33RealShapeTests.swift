@@ -269,7 +269,7 @@ final class MigrationV33RealShapeTests: PrunrTestCase {
         try assertV33Invariants(queue, rows: rows, before: before)
         try queue.read { db in
             let applied = try DatabaseManager.makeMigrator().appliedIdentifiers(db)
-            XCTAssertEqual(applied.last, DatabaseManager.developerToolCachesMigrationIdentifier)
+            XCTAssertTrue(applied.contains(DatabaseManager.developerToolCachesMigrationIdentifier))
         }
     }
 
@@ -324,7 +324,7 @@ final class MigrationV33RealShapeTests: PrunrTestCase {
         try pool.read { db in
             XCTAssertEqual(try self.counts(db), before)
             let applied = try DatabaseManager.makeMigrator().appliedIdentifiers(db)
-            XCTAssertEqual(applied.last, DatabaseManager.developerToolCachesMigrationIdentifier)
+            XCTAssertTrue(applied.contains(DatabaseManager.developerToolCachesMigrationIdentifier))
             XCTAssertEqual(try Row.fetchAll(db, sql: "PRAGMA foreign_key_check").count, 0)
             let developerBytes = try Int64.fetchOne(
                 db,

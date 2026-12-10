@@ -217,7 +217,7 @@ final class DatabaseGrowthSimulationTests: PrunrTestCase {
             var report = "DB growth simulation: \(days) days x \(scansPerDay) scans, ~\(tree.entries.count) files\n"
             report += "day  fileMB  liveMB  freeMB  snapshots  snapEntries  paths  buckets  bucketDays  files\n"
             for point in series where [1, 2, 7, 14, 21, 30, 31, 45, 60, 75, 90].contains(point.day) {
-                report += "\(point.day)  \(mb(point.fileBytes))  \(mb(point.liveBytes))  \(mb(point.freeBytes))  \(point.snapshots)  \(point.snapshotEntries)  \(point.paths)  \(point.journalBuckets)  \(point.journalDays)  \(point.treeFiles)\n"
+                report += "\(point.day)  \(self.mb(point.fileBytes))  \(self.mb(point.liveBytes))  \(self.mb(point.freeBytes))  \(point.snapshots)  \(point.snapshotEntries)  \(point.paths)  \(point.journalBuckets)  \(point.journalDays)  \(point.treeFiles)\n"
             }
             print(report)
             let attachment = XCTAttachment(string: report)
