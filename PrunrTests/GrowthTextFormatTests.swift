@@ -124,6 +124,22 @@ final class GrowthTextFormatTests: XCTestCase {
         XCTAssertEqual(WeeklyChange(.loaded(feed(net: Int64.min + 1)), now: now).amountText, "\(minus)9223372.0 TB")
     }
 
+    func testInt64ExtremesDoNotTrapAndTypicalValuesAreUnchanged() {
+        XCTAssertEqual(clampedAbs(Int64.min), Int64.max)
+        XCTAssertEqual(clampedAbs(Int64.max), Int64.max)
+        XCTAssertEqual(clampedAbs(-5_000_000), 5_000_000)
+        XCTAssertEqual(clampedAbs(5_000_000), 5_000_000)
+        XCTAssertEqual(signedBytes(Int64.min), "\(minus)9223372.0 TB")
+        XCTAssertEqual(signedBytes(Int64.max), "+9223372.0 TB")
+        XCTAssertEqual(spokenChangeAmount(Int64.min), "down 9223372.0 TB")
+        XCTAssertEqual(spokenChangeAmount(Int64.max), "up 9223372.0 TB")
+        XCTAssertEqual(signedBytes(-5_000_000), "\(minus)5 MB")
+        XCTAssertEqual(signedBytes(5_000_000), "+5 MB")
+        XCTAssertEqual(spokenChangeAmount(-5_000_000), "down 5 MB")
+        XCTAssertEqual(spokenChangeAmount(5_000_000), "up 5 MB")
+        XCTAssertEqual(WeeklyChange(.loaded(feed(net: Int64.min)), now: now).amountText, "\(minus)9223372.0 TB")
+    }
+
     // MARK: - Smaller changes label
 
     func testSmallerChangesLabelPluralisesAndRejectsEmpty() {
