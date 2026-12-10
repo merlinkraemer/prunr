@@ -2999,7 +2999,11 @@ final class MenuBarManager: NSObject {
             self?.recordFileWatcherChangeBatch(changeBatch)
         }
         fileEventsWatcher = watcher
-        watcher.start()
+        // The unit-test host must not run a live FSEvents stream: its dropped-stream
+        // events trigger stray automatic full scans that empty other tests' fixtures.
+        if !TestHost.isActive {
+            watcher.start()
+        }
     }
 
     @MainActor

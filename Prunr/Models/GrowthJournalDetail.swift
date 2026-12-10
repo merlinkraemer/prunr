@@ -32,7 +32,7 @@ enum GrowthJournalDetail {
                 return false
             }
             let ranked = named.sorted {
-                abs($0.value) != abs($1.value) ? abs($0.value) > abs($1.value) : $0.key.name < $1.key.name
+                $0.value.magnitude != $1.value.magnitude ? $0.value.magnitude > $1.value.magnitude : $0.key.name < $1.key.name
             }
             for (index, entry) in ranked.enumerated() {
                 if index < topChildren {
@@ -126,11 +126,11 @@ enum PlacePageNotes {
             return []
         }
         let days = span.daysText(calendar: calendar)
-        let amount = formattedBytes(abs(span.netBytes))
+        let amount = formattedBytes(clampedAbs(span.netBytes))
         let moved = span.netBytes < 0 ? "shrank \(amount)" : "grew \(amount)"
         guard changes.currentBytes > 0 else {
             if span.netBytes < 0 {
-                return ["\(goneText), was about \(formattedBytes(-span.netBytes))"]
+                return ["\(goneText), was about \(formattedBytes(clampedAbs(span.netBytes)))"]
             }
             return ["\(goneText) now \u{00B7} \(moved) \(days)"]
         }

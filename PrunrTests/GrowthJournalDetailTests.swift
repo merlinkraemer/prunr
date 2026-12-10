@@ -266,6 +266,21 @@ final class GrowthJournalDetailTests: PrunrTestCase {
         )
     }
 
+    func testNotesDoNotTrapOnInt64Extremes() {
+        let calendar = utc()
+        let low = PlaceChangeSpan(episode: episode(netBytes: Int64.min, day: date(26, 0)), calendar: calendar)
+        let high = PlaceChangeSpan(episode: episode(netBytes: Int64.max, day: date(26, 0)), calendar: calendar)
+        let lines = PlacePageNotes.lines(span: low, changes: PlaceChanges(children: nil, currentBytes: 5), calendar: calendar)
+        XCTAssertEqual(lines.first?.hasPrefix("Now"), true)
+        XCTAssertTrue(lines.first?.contains("shrank 9223372.0 TB") == true)
+        XCTAssertEqual(
+            PlacePageNotes.lines(span: low, changes: PlaceChanges(children: nil, currentBytes: 0), calendar: calendar),
+            ["Gone, was about 9223372.0 TB"]
+        )
+        XCTAssertTrue(PlacePageNotes.lines(span: high, changes: PlaceChanges(children: nil, currentBytes: 5), calendar: calendar)
+            .first?.contains("grew 9223372.0 TB") == true)
+    }
+
     @MainActor
     func testPageShowsChangesWhenRecordedElseSizesNow() async {
         let change = PlaceChildChange(name: "Photos", path: Self.place + "/Photos", isFolder: true, deltaBytes: 40, currentBytes: 70)

@@ -72,22 +72,30 @@ final class PerfBaselineTests: PrunrTestCase {
         try await db.upsertJournalDetail(trackedPathId: trackedPathId, deltasByBucketStart: buckets, source: .watch)
     }
 
+    /// The row count is the check; the timing is only reported.
+    ///
+    /// Former flake (Mac jobs 2026-12-09 bb9fdf9, a34c659: "0 is not greater
+    /// than 0"): a leftover MenuBarManager from an earlier test kept a live
+    /// FSEvents stream, which reported "stream-dropped" and started an automatic
+    /// full scan of the empty test home. It finished while this test seeded and
+    /// removed the fixture's files, netting the journal rows to zero. The test
+    /// host no longer starts the watcher stream (`TestHost.isActive`).
     @MainActor
     func testPerfFeedRebuildOnFixture() async throws {
         FixtureLibrary.useSyntheticHome()
         defer { FixtureLibrary.restoreProductionHome() }
+        var rows = 0
         try await withEmptyTemporaryDatabase { id in
             try await FixtureLibrary.seed(trackedPathId: id)
             let paths = [self.trackedPath(id, home: FixtureLibrary.home)]
-            var rows = 0
             try await self.time("feed.fixture.changeFeed") {
                 let feed = try await GrowthJournalService.shared.changeFeed(
                     trackedPaths: paths, now: FixtureLibrary.now, home: FixtureLibrary.home
                 )
                 rows = feed.episodes.count
             }
-            XCTAssertGreaterThan(rows, 0)
         }
+        XCTAssertGreaterThan(rows, 0, "fixture feed was empty")
     }
 
     func testPerfFeedRebuildOn200kBuckets() async throws {

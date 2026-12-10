@@ -123,9 +123,9 @@ func changeAmountStyle(_ netBytes: Int64, isEstimated: Bool = false) -> AnyShape
 }
 
 func signedBytes(_ bytes: Int64) -> String {
-    "\(bytes < 0 ? "\u{2212}" : "+")\(formattedBytes(abs(bytes)))"
+    "\(bytes < 0 ? "\u{2212}" : "+")\(formattedBytes(clampedAbs(bytes)))"
 }
 
 func spokenChangeAmount(_ bytes: Int64) -> String {
-    "\(bytes < 0 ? "down" : "up") \(formattedBytes(abs(bytes)))"
+    "\(bytes < 0 ? "down" : "up") \(formattedBytes(clampedAbs(bytes)))"
 }

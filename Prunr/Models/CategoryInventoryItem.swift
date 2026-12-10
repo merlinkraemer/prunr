@@ -18,7 +18,7 @@ struct CategoryInventoryItem: Identifiable, Sendable, Equatable {
     /// only decides whether the line is worth the pixels.
     var renderableGrowthDeltaBytes: Int64? {
         let delta = growthDeltaBytes
-        guard abs(delta) >= GrowthJournalService.presentationFloorBytes else { return nil }
+        guard delta.magnitude >= UInt64(GrowthJournalService.presentationFloorBytes) else { return nil }
         return delta
     }
 }
