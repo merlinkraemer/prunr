@@ -404,3 +404,4 @@
 2026-12-09 16:39 prunr thread nightly: T4 landed on local main e95327e (website API hardening + Swift fuzz tests + footer crash fix; website 39/39, branch Mac PASS 570); main Mac test queued; open: subscribe rate limit (medium), see docs/nights/2026-12-09-T4-fuzz.md
 2026-12-10 00:37 prunr thread nightly: done. Docs batch landed; O51 bench: scattered ~10% slower, rec drop; ~8h idle while research worker ran (cap 1). Summary docs/nights/2026-12-09.md
 2026-12-10 08:31 prunr thread: Merlin - records own GIFs (N3 parked); keeps current landing page, wants updated visuals + brew line + interactive 1:1 web popover; worker started on feat/landing-live-popover
+2026-12-10 08:54 prunr thread: landing live popover built on feat/landing-live-popover, preview :4193/landing-live/, 3 taste calls in docs/landing-live-popover.md
