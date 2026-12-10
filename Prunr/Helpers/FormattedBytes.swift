@@ -1,11 +1,11 @@
 import Foundation
 
-/// Formats a byte count into a human-readable string (e.g. "1.2 GB", "450 MB").
 /// Absolute value that cannot trap: Int64.min clamps to Int64.max.
 func clampedAbs(_ bytes: Int64) -> Int64 {
     bytes == Int64.min ? Int64.max : abs(bytes)
 }
 
+/// Formats a byte count into a human-readable string (e.g. "1.2 GB", "450 MB").
 func formattedBytes(_ bytes: Int64) -> String {
     let kb = Double(bytes) / 1_000
     let mb = kb / 1_000
