@@ -310,7 +310,7 @@ final class MigrationV33RealShapeTests: PrunrTestCase {
         }
     }
 
-    func testAppStartupPathMigratesTheV32File() async throws {
+    func testAppStartupPathMigratesTheV32File() throws {
         let directory = try createTrackedPathDirectory(named: "PrunrV33Startup")
         defer {
             try? DatabaseManager.shared.close()
@@ -328,7 +328,7 @@ final class MigrationV33RealShapeTests: PrunrTestCase {
         try DatabaseManager.shared.initialize(at: path)
 
         let pool = try XCTUnwrap(DatabaseManager.shared.dbPool)
-        try await pool.read { db in
+        try pool.read { db in
             XCTAssertEqual(try self.counts(db), before)
             let applied = try DatabaseManager.makeMigrator().appliedIdentifiers(db)
             XCTAssertEqual(applied.last, DatabaseManager.developerToolCachesMigrationIdentifier)
