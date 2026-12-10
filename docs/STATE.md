@@ -32,13 +32,11 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 5. v33 post-update freeze fix (night/N2-v33-rebuild): now Mac-validated 12-09, full suite PASS. The 45-min timeouts were a test bug (seed never created the index row, untimed wait), fixed test-only; Fable review found the fix sound. Speed fix O51 measured 12-09: clustered 1-2% faster, scattered ~10% slower, rec drop it. Report: docs/nights/2026-12-09-T1-freeze-hang.md
    - decide: 1 (rec) land the freeze fix and ship it in the next alpha; 2 hold. UI leftovers for your pick: pending category shows a blank list ("Updating index..." row, rec, or keep blank); a tap can strand mid-load if the rebuild finishes in between; pending tap no longer reveals a sole file in Finder - branch: night/N2-v33-rebuild
 
-7. Landing page variants (12-08 night): A growth-sentence hero, B developer, C calm, on night/N5-landing (67e767c, 3 look rounds + 2 Fable rounds, build green). Review: https://dev.tail87069a.ts.net:4193/landing-variants/ (python server, not in ports.tsv). Merging as is would publish all 3 pages via Pages. Unverified claims: notarized, auto updates, data stays local; screenshots show October.
-   - pick: 1 (rec) A plus B's "what it watches" block; 2 B; 3 C - branch: night/N5-landing
+7. Landing (Merlin 12-10): keep the current page; variants A/B/C rejected. Building on feat/landing-live-popover: interactive 1:1 web replica of the popover (hover, click, drill-down) instead of screenshots, plus the Homebrew line. Preview will be :4193/landing-live/ - branch: feat/landing-live-popover
 
 8. Launch pack drafts (12-08 night) on night/N6-launch-pack (1abe095, 3 Fable rounds). Review: https://dev.tail87069a.ts.net:4193/launch-pack/. Recs: Show HN on the repo URL, first comment in your own words (HN bans generated text), r/macapps R1, launch Tue 12 Jan 2027 14:00 UTC. Blockers before launch: v33 freeze fix shipped, feedback token decision, README "Nothing leaves your Mac" is wrong, landing still "coming soon". Keep the pack off public main (playbook + price idea). DiskFox already does "what changed" - branch: night/N6-launch-pack
 
-9. Demo GIFs (12-09 night): 12 looping GIFs (6 scenes, dark + light, 0.4-1 MB each) plus mp4s. Review: https://dev.tail87069a.ts.net:4193/demo-gifs/ . Report: docs/nights/2026-12-09-T3-demo-gifs.md (6 caption changes listed)
-   - pick: 1 (rec) ship open, drill and cleanup for social + README, drop the week GIF, cut the faded last row, add a disk glyph to the menu bar pill; 2 keep all 6 as is - branch: night/N3-demo-gifs
+9. Demo GIFs (Merlin 12-10): too automated, he records his own. night/N3-demo-gifs parked (renderer kept as tooling).
 
 ## Done recently (details in journal)
 - 11-29 alpha.27 build 28 shipped: review fixes (smaller-changes tail, ~/Builds and dev caches as Developer, footer day), "since <day>" on older rows, Finder icons in drill-downs; Sparkle, website, brew cask live

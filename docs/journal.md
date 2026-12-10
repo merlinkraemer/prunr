@@ -403,3 +403,4 @@
 2026-12-09 16:32 prunr thread nightly: T4 fuzz done on N7-fuzz e6adc74 (12 findings, 7 fixed, website 39 green; Mac 5b05a74 pending); T5 A/B bench requeued back to back (bench-main + O51); backlog docs worker started (B17 B18 B19 B23 B26 B28)
 2026-12-09 16:39 prunr thread nightly: T4 landed on local main e95327e (website API hardening + Swift fuzz tests + footer crash fix; website 39/39, branch Mac PASS 570); main Mac test queued; open: subscribe rate limit (medium), see docs/nights/2026-12-09-T4-fuzz.md
 2026-12-10 00:37 prunr thread nightly: done. Docs batch landed; O51 bench: scattered ~10% slower, rec drop; ~8h idle while research worker ran (cap 1). Summary docs/nights/2026-12-09.md
+2026-12-10 08:31 prunr thread: Merlin - records own GIFs (N3 parked); keeps current landing page, wants updated visuals + brew line + interactive 1:1 web popover; worker started on feat/landing-live-popover
