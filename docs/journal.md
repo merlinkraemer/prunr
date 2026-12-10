@@ -405,3 +405,4 @@
 2026-12-10 00:37 prunr thread nightly: done. Docs batch landed; O51 bench: scattered ~10% slower, rec drop; ~8h idle while research worker ran (cap 1). Summary docs/nights/2026-12-09.md
 2026-12-10 08:31 prunr thread: Merlin - records own GIFs (N3 parked); keeps current landing page, wants updated visuals + brew line + interactive 1:1 web popover; worker started on feat/landing-live-popover
 2026-12-10 08:54 prunr thread: landing live popover built on feat/landing-live-popover, preview :4193/landing-live/, 3 taste calls in docs/landing-live-popover.md
+2026-12-10 13:49 prunr thread nightly: armed 10 Dec per PM (seat, cap 2, sprint to 17:00 UTC); T1 safe upgrades, T2 long-scan perf/leak, T3 subscribe rate limit

@@ -1,16 +1,14 @@
 # Prunr - state
 
-_Updated: 2026-12-09 by prunr thread (claude-rc, on dev). Live state only, max ~80 lines. History: docs/journal.md, facts: memory, long-term: docs/product-roadmap-2026-09-07.md._
+_Updated: 2026-12-10 by prunr thread (claude-rc, on dev). Live state only, max ~80 lines. History: docs/journal.md, facts: memory, long-term: docs/product-roadmap-2026-09-07.md._
 
 ## Direction
-Stage: off ICE for the week of 7-11 Dec (Merlin 7 Dec: "do another prunr push"; PM go 8 Dec 14:18 UTC). Nightly runs armed, see ## Run. Linux version stays parked until Pad ships.
-Core screen settled 2026-10-11 and shipped in alpha.25 (docs/core-screen-episodes-prd-2026-10-11.md). Lens: growth as a sentence ("Since last week, 14 GB appeared: 9 in Xcode caches..."). Parked: website DMG vs App Store, price (~EUR 5.99 one-time).
-
-## Run
-nightly: done 2026-12-10 (was armed 2026-12-09, seat, cap 1, desk mac). Summary: docs/nights/2026-12-09.md
-rules: double review on everything, Fable on risky/important items before they land; non-visual verified work lands on local main (never pushed); scan/storage logic and anything user-visible stays on a branch for Merlin; taste calls as 2-3 options in the lab Inbox; Mac only via mac-queue (Mac caffeinated all night); one worker at a time in its own worktree; nothing pushed, released, deployed or sent. Never stall: when targets are done, pull backlog.
-targets: T1 v33 freeze fix hangs the Mac test suite (3x timeout at 2700s, other branches pass in ~7 min): find the hang, fix, Mac PASS, Fable, keep on branch · T2 N1 test host: xcodegen regen on the Mac, commit pbxproj + scheme, Mac PASS, land on local main · T3 N3 demo GIFs: queue the Mac render, build the review page, 1-2 look rounds · T4 N7 fuzzing: finish harness + crash dossier, fixes on a branch · T5 O51 speed fix: benchmark numbers vs plain main (both Mac PASS), Fable, write up for Merlin
-backlog: B2 v32->v33 migration test from a real-shaped snapshot · B3 growth-sentence formatter edge-case tests · B4 low-disk alert threshold tests · B5 full-scan perf harness on a synthetic tree (mac-queue) · B6 DB size growth test over 90 simulated days · B7 O27a watcher churn harness (browser WAL) + report · B8 Swift 6 strict-concurrency audit (branch) · B9 Xcode 16.4 runner compatibility check · B10 dead-code report · B11 test coverage report + gaps list · B13 localization readiness audit · B17 competitor scan doc · B18 App Store vs DMG research doc · B19 pricing research doc · B23 release.yml interpolation hardening proposal (doc only) · B26 docs/README index refresh · B28 lessons.md prune · B29 memory/leak check of a long scan (mac-queue)
+Stage: off ICE for the week of 7-11 Dec (Merlin 7 Dec: "do another prunr push"; PM go 8 Dec 14:18 UTC). Nightly runs armed, see ## Run
+nightly: armed 2026-12-10 | mode seat | cap 2 | desk mac
+sprint: 13:50-17:00 UTC (seat weekly resets 17:00 UTC; PM wrap at 17:00, workers commit WIP)
+rules: workers timeboxed 2h; double review on anything landing, Fable on risky/important; non-visual verified work lands on local main (never pushed); scan/storage logic and anything user-visible stays on a branch; Merlin's open picks (STATE 3,5,7,8,9) not built on; Mac only via mac-queue; nothing pushed, released, deployed or sent.
+targets: T1 safe upgrades - B2 v32->v33 migration test from a real-shaped snapshot + B6 DB size growth over 90 simulated days · T2 long scans - B5 full-scan perf harness on a synthetic tree + B29 memory/leak check of a long scan (mac-queue) · T3 subscribe endpoint rate limit (website backend)
+backlog: B3 growth-sentence formatter edge-case tests · B4 low-disk alert threshold tests · flaky PerfBaselineTests.testPerfFeedRebuildOnFixture · B7 O27a watcher churn harness + report · B8 Swift 6 strict-concurrency audit (branch) · B9 Xcode 16.4 runner check · B10 dead-code report · B11 coverage report + gaps · B13 localization readiness audit
 
 ## Ship target
 A stranger downloads the alpha (website or Homebrew) and gets a one-glance answer to "what grew". Current: alpha.28 build 29 live since 2026-11-30 (Sparkle, website, brew cask). Next done criterion: tester feedback on alpha.25-27 shows the core screen answers it, no new bugs.
