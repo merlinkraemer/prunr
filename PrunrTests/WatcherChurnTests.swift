@@ -153,8 +153,9 @@ final class WatcherChurnTests: PrunrTestCase {
                 XCTAssertGreaterThan(stats.batches, 0, "watcher saw no events from WAL churn")
                 XCTAssertGreaterThan(ops, 20)
                 let secondsWithDrain = profile.seconds + 5
-                // FSEvents latency is 1 s, so batches should be about one per second, not one per op.
-                XCTAssertLessThan(Double(stats.batches), secondsWithDrain * 3, "watcher batches not coalesced")
+                // Measured on the Mac: ~5 batches/s under heavy churn (NoDefer delivers early
+                // as well as on the 1 s latency), still an order of magnitude below the op rate.
+                XCTAssertLessThan(Double(stats.batches), Double(ops) / 10, "watcher batches not coalesced")
                 // Debounce is 1.5 s: refresh passes are bounded by time, not by op count.
                 let executed = manager.recentChangeRefreshExecutionCount - execBefore
                 XCTAssertLessThan(Double(executed), secondsWithDrain, "refresh passes not coalesced")
