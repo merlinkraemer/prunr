@@ -4,8 +4,56 @@
 // Brevo note: disable "Authorized IPs" for serverless egress.
 // Setup: docs/brevo-welcome-email.md
 
+import { createHash } from "node:crypto";
+
+import { redisCommand } from "./feedback-store.js";
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_EMAIL_LENGTH = 254;
+
+// Rate limit: fixed windows in the same Redis (KV_REST_API_*) the feedback
+// endpoint uses. Keys hold a truncated sha256, never a raw IP or email.
+// Fails open: if the store is missing or down, signups still go through.
+const RATE_WINDOW_SECONDS = 60 * 60;
+const RATE_MAX_PER_IP = 10;
+const RATE_MAX_PER_EMAIL = 3;
+const RATE_GLOBAL_WINDOW_SECONDS = 24 * 60 * 60;
+const RATE_MAX_GLOBAL = 500;
+
+function requestIp(req) {
+  const forwarded = req.headers?.["x-forwarded-for"];
+  if (typeof forwarded !== "string") return "unknown";
+  const ip = forwarded.split(",", 1)[0].trim();
+  return /^[0-9a-f:.]{1,64}$/i.test(ip) ? ip : "unknown";
+}
+
+function digest(value) {
+  return createHash("sha256").update(value).digest("hex").slice(0, 32);
+}
+
+async function hit(key, windowSeconds, max) {
+  const count = await redisCommand("INCR", key);
+  // NX: only set the TTL when none exists, so a crash after INCR cannot leave an immortal key.
+  await redisCommand("EXPIRE", key, windowSeconds, "NX");
+  if (count <= max) return 0;
+  const ttl = Number(await redisCommand("TTL", key));
+  return ttl > 0 ? ttl : windowSeconds;
+}
+
+// Returns 0 when allowed, otherwise the Retry-After seconds.
+async function checkSignupRateLimit(ip, email) {
+  try {
+    const waits = await Promise.all([
+      hit(`subscribe:rate:ip:${digest(ip)}`, RATE_WINDOW_SECONDS, RATE_MAX_PER_IP),
+      hit(`subscribe:rate:email:${digest(email)}`, RATE_WINDOW_SECONDS, RATE_MAX_PER_EMAIL),
+      hit("subscribe:rate:global", RATE_GLOBAL_WINDOW_SECONDS, RATE_MAX_GLOBAL),
+    ]);
+    return Math.max(...waits);
+  } catch (err) {
+    console.error("Subscribe rate limit unavailable, allowing request:", err.message);
+    return 0;
+  }
+}
 
 function escapeHtml(value) {
   return value
@@ -151,6 +199,12 @@ export default async function handler(req, res) {
 
   if (email.length > MAX_EMAIL_LENGTH || !EMAIL_RE.test(email)) {
     return res.status(400).json({ error: "Please enter a valid email address." });
+  }
+
+  const retryAfter = await checkSignupRateLimit(requestIp(req), email);
+  if (retryAfter > 0) {
+    res.setHeader("Retry-After", String(retryAfter));
+    return res.status(429).json({ error: "Too many signup attempts. Please try again later." });
   }
 
   try {

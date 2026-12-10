@@ -55,3 +55,88 @@ test("subscribe tolerates non-object bodies", async () => {
     assert.equal(res.statusCode, 400);
   }
 });
+
+// --- rate limit (Redis REST mock) ---
+function installRedisMock({ down = false } = {}) {
+  const counts = new Map();
+  const ttls = new Map();
+  const commands = [];
+  const realFetch = global.fetch;
+  global.fetch = async (url, options = {}) => {
+    if (url !== "https://kv.example.test") return realFetch(url, options);
+    if (down) throw new Error("connect refused");
+    const [cmd, key, arg] = JSON.parse(options.body);
+    commands.push([cmd, key]);
+    let result = null;
+    if (cmd === "INCR") { counts.set(key, (counts.get(key) || 0) + 1); result = counts.get(key); }
+    if (cmd === "EXPIRE") { if (!ttls.has(key)) ttls.set(key, arg); result = 1; }
+    if (cmd === "TTL") result = ttls.get(key) ?? -1;
+    return { ok: true, status: 200, json: async () => ({ result }) };
+  };
+  process.env.KV_REST_API_URL = "https://kv.example.test";
+  process.env.KV_REST_API_TOKEN = "kv-token";
+  return {
+    counts, commands,
+    restore() {
+      global.fetch = realFetch;
+      delete process.env.KV_REST_API_URL;
+      delete process.env.KV_REST_API_TOKEN;
+    },
+  };
+}
+
+async function subscribeFrom(ip, email) {
+  brevoCalls.length = 0;
+  const res = response();
+  await subscribeHandler({ method: "POST", headers: { "x-forwarded-for": ip }, body: { email } }, res);
+  return res;
+}
+
+test("subscribe rate limits one email after 3 attempts with Retry-After", async () => {
+  const redis = installRedisMock();
+  try {
+    for (let i = 0; i < 3; i++) assert.equal((await subscribeFrom("1.2.3.4", "a@example.test")).statusCode, 200);
+    const res = await subscribeFrom("1.2.3.4", "a@example.test");
+    assert.equal(res.statusCode, 429);
+    assert.equal(res.headers["Retry-After"], "3600");
+    assert.equal(brevoCalls.length, 0);
+    assert.equal((await subscribeFrom("1.2.3.5", "b@example.test")).statusCode, 200);
+  } finally { redis.restore(); }
+});
+
+test("subscribe rate limits one IP after 10 attempts across emails", async () => {
+  const redis = installRedisMock();
+  try {
+    for (let i = 0; i < 10; i++) assert.equal((await subscribeFrom("9.9.9.9", `u${i}@example.test`)).statusCode, 200);
+    assert.equal((await subscribeFrom("9.9.9.9", "u99@example.test")).statusCode, 429);
+    assert.equal((await subscribeFrom("8.8.8.8", "u99@example.test")).statusCode, 200);
+  } finally { redis.restore(); }
+});
+
+test("subscribe rate limit keys never contain raw IPs or emails", async () => {
+  const redis = installRedisMock();
+  try {
+    await subscribeFrom("7.7.7.7", "secret@example.test");
+    assert.ok(redis.commands.length > 0);
+    for (const [, key] of redis.commands) {
+      assert.equal(key.includes("7.7.7.7"), false);
+      assert.equal(key.includes("secret"), false);
+    }
+  } finally { redis.restore(); }
+});
+
+test("subscribe fails open when the rate limit store is down or unconfigured", async () => {
+  const redis = installRedisMock({ down: true });
+  try {
+    assert.equal((await subscribeFrom("1.1.1.1", "down@example.test")).statusCode, 200);
+  } finally { redis.restore(); }
+  assert.equal((await subscribeFrom("1.1.1.1", "unconfigured@example.test")).statusCode, 200);
+});
+
+test("invalid emails are rejected before touching the rate limit store", async () => {
+  const redis = installRedisMock();
+  try {
+    assert.equal((await subscribeFrom("2.2.2.2", "nope")).statusCode, 400);
+    assert.equal(redis.commands.length, 0);
+  } finally { redis.restore(); }
+});
