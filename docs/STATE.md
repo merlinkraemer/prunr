@@ -5,7 +5,7 @@ _Updated: 2026-12-10 by prunr thread (claude-rc, on dev). Live state only, max ~
 ## Direction
 Stage: off ICE for the week of 7-11 Dec (Merlin 7 Dec: "do another prunr push"; PM go 8 Dec 14:18 UTC). Nightly runs armed, see ## Run
 nightly: stopped 2026-12-10 (sprint 13:50-17:00 UTC, seat, cap 2, desk mac; stopped by PM). Summary: docs/nights/2026-12-10.md
-open: night/N10-all (data-safety tests, Int64.min crash fix, flaky perf test root fix, watcher churn harness, feedback + legacy migration tests; 2 Fable rounds applied) waits on Mac job 20261210-162013-prunr-dac3d0d71-test; land on local main when it passes (non-visual), read the B6 DB growth table first.
+open: none - night/N10-all landed on local main after the stop (Mac PASS 622).
 backlog left: none from the 10 Dec list; next candidates from docs/audits/ (dead code removal, older migration tests).
 
 ## Ship target
@@ -54,7 +54,7 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 Nightly run 8-10 Dec: see ## Run. Earlier: Q1-Q18 and O1-O52 done or folded into alpha.25 (journal). Open doubts carried from the hands-on build: O27a watcher churn from browser WAL (watch in feedback); O30a quiesce-timeout error copy needs Merlin if it ever shows.
 
 ## Rundown
-- 2026-12-10 sprint: signup rate limit + long-scan perf/leak tests + code audits landed locally; data-safety tests and a rare crash fix wait on one Mac run (night/N10-all). Mac queue was the bottleneck (150 MB result copy per job).
+- 2026-12-10 sprint: signup rate limit + long-scan perf/leak tests + code audits landed locally; data-safety tests, 90-day DB simulation and a rare crash fix landed after the stop (Mac PASS 622). Mac queue was the bottleneck (150 MB result copy per job).
 - 2026-12-10: night 9 Dec done. Landed locally (not pushed): Mac tests no longer quit Prunr, fuzz hardening + footer crash fix, research docs (competitors, App Store vs DMG, pricing). Main Mac PASS.
 - Ready to pick: v33 freeze fix (Mac PASS, land rec), demo GIFs, landing variants, launch pack. O51 speed fix: drop (slower on scattered dirs).
 - Review: https://dev.tail87069a.ts.net:4193/demo-gifs/ , :4193/landing-variants/ , :4193/launch-pack/

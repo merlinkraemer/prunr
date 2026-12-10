@@ -408,3 +408,4 @@
 2026-12-10 13:49 prunr thread nightly: armed 10 Dec per PM (seat, cap 2, sprint to 17:00 UTC); T1 safe upgrades, T2 long-scan perf/leak, T3 subscribe rate limit
 2026-12-10 15:27 prunr thread nightly: T3 signup rate limit (Fable round, fixes applied, 47/47) + T2 long-scan perf/leak tests (Mac PASS 572) landed on local main; audits B8-B13 landed
 2026-12-10 17:00 prunr thread nightly: stopped 10 Dec by PM; landed rate limit, long-scan tests, audits; night/N10-all waits on Mac job dac3d0d71. Summary docs/nights/2026-12-10.md
+2026-12-10 17:34 prunr thread nightly: night/N10-all landed on local main (Mac PASS 622, 1 skipped on-demand sim)
