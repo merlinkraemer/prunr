@@ -6,7 +6,7 @@ Method: token counting over `Prunr/**/*.swift` (declaration names that occur onc
 
 | # | Where | Evidence | Conf | Fix | Effort / risk |
 |---|---|---|---|---|---|
-| 1 | `Prunr/ViewModels/MainViewModel.swift` (516 lines) | Only referenced by 3 tests in `PrunrTests/PrunrSmokeTests.swift` (1025, 1351, 1401); app UI runs on `MenuBarManager`. Looks like the pre-MenuBarManager view model. Holds `currentOnlyMode`, `scanCurrentState`, `updatePath`, `dismissError`, `ensureDirectory`, `formattedInterval/TimeSpan`, `generateTestData` (hardcodes `/Users/merlinkramer/...` at :312), all unreferenced elsewhere. | M | Delete file plus the 3 tests (or port their intent to MenuBarManager tests first). | M / low |
+| 1 | `Prunr/ViewModels/MainViewModel.swift` (516 lines) | Only referenced by 3 tests in `PrunrTests/PrunrSmokeTests.swift` (1025, 1351, 1401); app UI runs on `MenuBarManager`. Looks like the pre-MenuBarManager view model. Holds `currentOnlyMode`, `scanCurrentState`, `updatePath`, `dismissError`, `ensureDirectory`, `formattedInterval/TimeSpan`, `generateTestData` (hardcodes `/Users/<user>/...` at :312), all unreferenced elsewhere. | M | Delete file plus the 3 tests (or port their intent to MenuBarManager tests first). | M / low |
 | 2 | `Prunr/ViewModels/PathManager.swift` (113) | Only mention of `PathManager` is its own declaration, 0 tests. All members (`customPaths`, `activeDefaults`, `addPath`, `removePath`, `removeCustomPaths`, `resetToDefaults`) unreferenced. `SettingsStore` replaced it. | H | Delete. | S / none |
 | 3 | `Prunr/Services/CategoryDetectionService.swift` (63) | Type unreferenced in app and tests. Members `categorizeDeltas`, `filterBigItems/SmallItems`, `calculateTotalGrowth/CurrentSize` have no callers. | H | Delete. | S / none |
 | 4 | `Prunr/Models/DiskAccountingResult.swift:96-100` | `typealias ReconciliationResult` marked deprecated; zero uses in app or tests. | H | Delete the alias. | S / none |
@@ -26,7 +26,7 @@ Other: `DiskAccountingResult.formattedCurrentFreeSpace/FreeSpaceDelta/Unexplaine
 
 ## C. Debug / leftover code
 
-- `MainViewModel.generateTestData` (:310) and `MenuBarManager.createTestDataAction` + helper (:2751) are `#if DEBUG` only but hardcode a personal absolute path (`/Users/merlinkramer/dev/projects/prunr/test_data`); both go away with item A1/B. S.
+- `MainViewModel.generateTestData` (:310) and `MenuBarManager.createTestDataAction` + helper (:2751) are `#if DEBUG` only but hardcode a personal absolute path (`/Users/<user>/.../test_data`); both go away with item A1/B. S.
 - `PermissionsService.swift:60` `debugForceFDADenied` UserDefaults key, DEBUG only; fine, keep, but undocumented. Conf n/a.
 - `print(` in `E2ETestCommand.swift`, `StressScanCommand.swift`, `MarketingScreenshotRenderer.swift`: intentional headless CLI output (routed via `HeadlessCommandRouter`, called at `PrunrMenuBar.swift:31`). Keep. Note these ship in Release binaries (no `#if`); consider guarding the E2E/stress commands with a build flag if shipping surface matters. M / low.
 - No TODO/FIXME/HACK markers in `Prunr/`. No `NSLog`. Only 4 `#if DEBUG` blocks.
