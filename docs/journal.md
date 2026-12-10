@@ -402,3 +402,4 @@
 2026-12-09 16:23 prunr thread nightly: T3 done - 12 GIFs + mp4s, review :4193/demo-gifs/, N3 b4f74ce (Mac 557 tests PASS); merged main Mac PASS; restored :4193 landing-variants + launch-pack pages; T4 fuzz worker started
 2026-12-09 16:32 prunr thread nightly: T4 fuzz done on N7-fuzz e6adc74 (12 findings, 7 fixed, website 39 green; Mac 5b05a74 pending); T5 A/B bench requeued back to back (bench-main + O51); backlog docs worker started (B17 B18 B19 B23 B26 B28)
 2026-12-09 16:39 prunr thread nightly: T4 landed on local main e95327e (website API hardening + Swift fuzz tests + footer crash fix; website 39/39, branch Mac PASS 570); main Mac test queued; open: subscribe rate limit (medium), see docs/nights/2026-12-09-T4-fuzz.md
+2026-12-10 00:37 prunr thread nightly: done. Docs batch landed; O51 bench: scattered ~10% slower, rec drop; ~8h idle while research worker ran (cap 1). Summary docs/nights/2026-12-09.md
