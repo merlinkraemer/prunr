@@ -43,7 +43,10 @@ Not covered: seeding an orphan before v7 (GRDB's post-migration FK check may rej
 | id | commit | result |
 |---|---|---|
 | 20261210-143823-prunr-da3f5342d-test | da3f5342d (watcher only) | 572 tests, 1 failure: my own too-tight batch bound (44 batches vs 39), fixed in 8cc0f12dc |
-| 20261210-143952-prunr-101b63a6b-test | 101b63a6b | see below |
-| 20261210-152907-prunr-8cc0f12dc-test | 8cc0f12dc (final) | see below |
+| 20261210-143952-prunr-101b63a6b-test | 101b63a6b | 586 tests, 1 failure (same too-tight bound); all 8 FeedbackServiceNetwork and 6 LegacyMigration tests passed |
+| 20261210-152907-prunr-8cc0f12dc-test | 8cc0f12dc | still pending in the queue at 16:17 UTC (never started; lanes held by the two jobs above) |
 
 An earlier other-worker job (9df671ee6) failed on a compile error in `LowDiskThresholdTests.swift` (not part of this branch).
+
+Queue note: the harness did not hang. xcodebuild finished and wrote `steps.tsv` for da3f5342d at 15:24 UTC (277 s of tests) and for 101b63a6b at 15:33 UTC, but `mac-queue list` kept both as `running` until at least 16:17, which blocked both lanes and the final job. The stuck state is after the test step, in the queue runner, not in the tests. As a precaution the harness now always stops the stream and removes the DB observer via `defer` (commit 8d1f5c94d); every wait in it was already time-bounded (fixed sleeps, a duration-limited churn loop, no semaphores).
+Final verdict on the last commits (8cc0f12dc bound fix, 8d1f5c94d teardown): not validated on the Mac; the only failure in both completed runs was the batch-count bound that 8cc0f12dc replaces.
