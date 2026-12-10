@@ -7,9 +7,13 @@ import Darwin
 /// on purpose so a loaded Mac does not flake; the printed `PERF` / `MEM`
 /// numbers are the real output. Grep them from the mac-queue log.
 final class LongScanPerfTests: PrunrTestCase {
-    private static let perfFileCount = 150_000
-    private static let leakFileCount = 40_000
-    private static let leakRounds = 6
+    /// Default runs are small so every suite run stays fast and light on disk.
+    /// Full size (150k files, 6 x 40k, ~5 GB written, ~2.5 min):
+    /// `TEST_RUNNER_PRUNR_LONG_SCAN=1 xcodebuild test ...`
+    private static let full = ProcessInfo.processInfo.environment["PRUNR_LONG_SCAN"] == "1"
+    private static let perfFileCount = full ? 150_000 : 15_000
+    private static let leakFileCount = full ? 40_000 : 8_000
+    private static let leakRounds = full ? 6 : 4
 
     // MARK: - Helpers
 

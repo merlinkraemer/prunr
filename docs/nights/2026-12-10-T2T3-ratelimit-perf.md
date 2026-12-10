@@ -68,3 +68,7 @@ Round 2 to 6 growth 13.7 MB (limit 150 MB): no sign of a per-scan leak; round 6 
 
 Caveat: the PeakSampler uses NSLock in an async closure; compiler warns (error in Swift 6 mode). Harmless
 today, swap to OSAllocatedUnfairLock if the test target moves to Swift 6.
+
+## Orchestrator follow-ups
+- Rate limit: checks now run in order (IP, email, global) and stop at the first block, so a blocked client never spends the global 500/day budget; TTL seeded with `SET key 0 EX n NX` before INCR (no reliance on EXPIRE NX support). Test added, 45/45.
+- Long-scan tests default to a small size (15k files, 4 x 8k) so each suite run stays fast; the numbers above are from the full size, rerun with `TEST_RUNNER_PRUNR_LONG_SCAN=1`.
