@@ -33,7 +33,7 @@ final class LowDiskThresholdTests: XCTestCase {
 
     func testHeadroomIsMonotonic() {
         var previous: Int64 = -1
-        for size in stride(from: Int64(0), through: 20 * gib, by: gib / 2) {
+        for size in stride(from: Int64(0), through: 20 * gib, by: Int(gib / 2)) {
             let required = DatabaseManager.migrationHeadroomRequirement(databaseBytes: size)
             XCTAssertGreaterThanOrEqual(required, previous)
             previous = required
