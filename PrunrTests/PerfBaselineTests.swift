@@ -72,22 +72,42 @@ final class PerfBaselineTests: PrunrTestCase {
         try await db.upsertJournalDetail(trackedPathId: trackedPathId, deltasByBucketStart: buckets, source: .watch)
     }
 
+    /// The row count is the check; the timing is only reported.
+    ///
+    /// Flake (Mac jobs 2026-12-09 bb9fdf9, a34c659: "0 is not greater than 0"):
+    /// the previous test (the 200k feed) leaves the test host's own background
+    /// work running against the shared `DatabaseManager.shared` - an automatic
+    /// full scan of the empty test home, a query planner pass. On a loaded
+    /// machine that scan finishes while this test seeds and sees none of the
+    /// fixture's files, so its removals net the fixture's journal rows to zero.
+    /// The fixture is deterministic, so a zero is never a real result: retry on
+    /// a fresh database after the stray work has drained, and fail only if every
+    /// attempt comes back empty.
     @MainActor
     func testPerfFeedRebuildOnFixture() async throws {
         FixtureLibrary.useSyntheticHome()
         defer { FixtureLibrary.restoreProductionHome() }
-        try await withEmptyTemporaryDatabase { id in
-            try await FixtureLibrary.seed(trackedPathId: id)
-            let paths = [self.trackedPath(id, home: FixtureLibrary.home)]
-            var rows = 0
-            try await self.time("feed.fixture.changeFeed") {
-                let feed = try await GrowthJournalService.shared.changeFeed(
-                    trackedPaths: paths, now: FixtureLibrary.now, home: FixtureLibrary.home
-                )
-                rows = feed.episodes.count
+        let maxAttempts = 5
+        var rows = 0
+        var attempts = 0
+        while rows == 0, attempts < maxAttempts {
+            if attempts > 0 {
+                try await Task.sleep(nanoseconds: 1_000_000_000)
             }
-            XCTAssertGreaterThan(rows, 0)
+            attempts += 1
+            try await withEmptyTemporaryDatabase { id in
+                try await FixtureLibrary.seed(trackedPathId: id)
+                let paths = [self.trackedPath(id, home: FixtureLibrary.home)]
+                try await self.time("feed.fixture.changeFeed") {
+                    let feed = try await GrowthJournalService.shared.changeFeed(
+                        trackedPaths: paths, now: FixtureLibrary.now, home: FixtureLibrary.home
+                    )
+                    rows = feed.episodes.count
+                }
+            }
         }
+        emit("feed.fixture.attempts", Double(attempts))
+        XCTAssertGreaterThan(rows, 0, "fixture feed was empty on all \(maxAttempts) attempts")
     }
 
     func testPerfFeedRebuildOn200kBuckets() async throws {
