@@ -72,3 +72,4 @@ today, swap to OSAllocatedUnfairLock if the test target moves to Swift 6.
 ## Orchestrator follow-ups
 - Rate limit: checks now run in order (IP, email, global) and stop at the first block, so a blocked client never spends the global 500/day budget; TTL seeded with `SET key 0 EX n NX` before INCR (no reliance on EXPIRE NX support). Test added, 45/45.
 - Long-scan tests default to a small size (15k files, 4 x 8k) so each suite run stays fast; the numbers above are from the full size, rerun with `TEST_RUNNER_PRUNR_LONG_SCAN=1`.
+- Fable review (1 round, fix first) applied: TTL repair if a key lost its TTL between SET and INCR; 1.5 s timeout so a hanging store fails open; IPv6 limited per /64; comment says hashes are pseudonymous. Tests 47/47.

@@ -57,7 +57,7 @@ test("subscribe tolerates non-object bodies", async () => {
 });
 
 // --- rate limit (Redis REST mock) ---
-function installRedisMock({ down = false } = {}) {
+function installRedisMock({ down = false, hang = false } = {}) {
   const counts = new Map();
   const ttls = new Map();
   const commands = [];
@@ -65,6 +65,7 @@ function installRedisMock({ down = false } = {}) {
   global.fetch = async (url, options = {}) => {
     if (url !== "https://kv.example.test") return realFetch(url, options);
     if (down) throw new Error("connect refused");
+    if (hang) return new Promise(() => {});
     const [cmd, key, ...args] = JSON.parse(options.body);
     commands.push([cmd, key]);
     let result = null;
@@ -138,6 +139,24 @@ test("blocked requests do not consume the global signup budget", async () => {
   try {
     for (let i = 0; i < 30; i++) await subscribeFrom("6.6.6.6", `spam${i}@example.test`);
     assert.equal(redis.counts.get("subscribe:rate:global"), 10);
+  } finally { redis.restore(); }
+});
+
+test("IPv6 clients are limited per /64 prefix", async () => {
+  const redis = installRedisMock();
+  try {
+    for (let i = 0; i < 10; i++) assert.equal((await subscribeFrom(`2001:db8:1:2::${i + 1}`, `v6${i}@example.test`)).statusCode, 200);
+    assert.equal((await subscribeFrom("2001:0db8:0001:0002:ffff::9", "v6x@example.test")).statusCode, 429);
+    assert.equal((await subscribeFrom("2001:db8:1:3::1", "v6y@example.test")).statusCode, 200);
+  } finally { redis.restore(); }
+});
+
+test("subscribe fails open when the rate limit store hangs", async () => {
+  const redis = installRedisMock({ hang: true });
+  try {
+    const started = Date.now();
+    assert.equal((await subscribeFrom("3.3.3.3", "slow@example.test")).statusCode, 200);
+    assert.ok(Date.now() - started < 4000);
   } finally { redis.restore(); }
 });
 

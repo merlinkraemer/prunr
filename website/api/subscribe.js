@@ -12,19 +12,29 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_EMAIL_LENGTH = 254;
 
 // Rate limit: fixed windows in the same Redis (KV_REST_API_*) the feedback
-// endpoint uses. Keys hold a truncated sha256, never a raw IP or email.
-// Fails open: if the store is missing or down, signups still go through.
+// endpoint uses. Keys hold a truncated sha256 (pseudonymous, short-lived), not the raw IP or email.
+// Fails open: if the store is missing, down or slow, signups still go through.
 const RATE_WINDOW_SECONDS = 60 * 60;
 const RATE_MAX_PER_IP = 10;
 const RATE_MAX_PER_EMAIL = 3;
 const RATE_GLOBAL_WINDOW_SECONDS = 24 * 60 * 60;
 const RATE_MAX_GLOBAL = 500;
+const RATE_STORE_TIMEOUT_MS = 1500;
 
 function requestIp(req) {
   const forwarded = req.headers?.["x-forwarded-for"];
   if (typeof forwarded !== "string") return "unknown";
   const ip = forwarded.split(",", 1)[0].trim();
-  return /^[0-9a-f:.]{1,64}$/i.test(ip) ? ip : "unknown";
+  if (!/^[0-9a-f:.]{1,64}$/i.test(ip)) return "unknown";
+  // IPv6: one client usually holds a whole /64, so limit by that prefix.
+  if (ip.includes(":")) {
+    const [head, tail = ""] = ip.toLowerCase().split("::");
+    const left = head ? head.split(":") : [];
+    const right = tail ? tail.split(":") : [];
+    const groups = ip.includes("::") ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
+    return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+  }
+  return ip;
 }
 
 function digest(value) {
@@ -37,6 +47,8 @@ async function hit(key, windowSeconds, max) {
   const count = Number(await redisCommand("INCR", key));
   if (count <= max) return 0;
   const ttl = Number(await redisCommand("TTL", key));
+  // The key can expire between SET and INCR, leaving INCR's fresh key without a TTL: repair it.
+  if (ttl < 0) await redisCommand("EXPIRE", key, windowSeconds);
   return ttl > 0 ? ttl : windowSeconds;
 }
 
@@ -44,6 +56,21 @@ async function hit(key, windowSeconds, max) {
 // Checked in order, stopping at the first block: a blocked IP or email never
 // counts toward the global budget, so one client cannot exhaust it for everyone.
 async function checkSignupRateLimit(ip, email) {
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => {
+      console.error("Subscribe rate limit store too slow, allowing request.");
+      resolve(0);
+    }, RATE_STORE_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([runSignupRateLimit(ip, email), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function runSignupRateLimit(ip, email) {
   try {
     const limits = [
       [`subscribe:rate:ip:${digest(ip)}`, RATE_WINDOW_SECONDS, RATE_MAX_PER_IP],
