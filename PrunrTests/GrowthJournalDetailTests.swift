@@ -223,7 +223,7 @@ final class GrowthJournalDetailTests: PrunrTestCase {
             category: .other,
             rootPath: Self.place,
             netBytes: netBytes,
-            grossBytes: abs(netBytes),
+            grossBytes: clampedAbs(netBytes),
             day: day,
             time: day,
             isApproximateTime: true,

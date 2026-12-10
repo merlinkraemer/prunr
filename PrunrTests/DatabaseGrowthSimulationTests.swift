@@ -156,6 +156,8 @@ final class DatabaseGrowthSimulationTests: PrunrTestCase {
     private func mb(_ bytes: Int64) -> String { String(format: "%.2f", Double(bytes) / 1_048_576) }
 
     func testDatabaseSizeStaysBoundedOverNinetyDaysOfScans() async throws {
+        // ~2 min: runs on demand only (`TEST_RUNNER_PRUNR_LONG_SCAN=1 xcodebuild test ...`).
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["PRUNR_LONG_SCAN"] == "1", "long simulation, set PRUNR_LONG_SCAN=1")
         FixtureLibrary.useSyntheticHome()
         defer { FixtureLibrary.restoreProductionHome() }
         let home = FixtureLibrary.home
