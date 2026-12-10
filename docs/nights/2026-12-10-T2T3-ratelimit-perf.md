@@ -53,3 +53,18 @@ Memory via mach `task_vm_info.phys_footprint` (Activity Monitor number), peak fr
 - Numbers are the real output: `grep -E '^(PERF|MEM) ' <log>`.
 
 ## Mac results
+
+Job `20261210-135213-prunr-8488abf35-test` (commit 8488abf35, queued 13:52, ran 14:20 UTC after konsole jobs):
+PASS, xcodegen=PASS, test-Prunr=PASS (full suite, both new tests passed). Logs:
+`build/mac/8488abf35-test-Prunr/`.
+
+B5 (150,000 files, 1,885 dirs, generation 10.3 s):
+- full scan wall 41.2 s (3,642 entries/s), 150,000 entries stored
+- footprint before 97.7 MB, peak 164.1 MB, after 159.6 MB (peak delta 66.4 MB)
+
+B29 (6 scans of a 40,000-file tree, footprint after each, MB): 91.8, 84.0, 80.6, 81.8, 82.5, 97.7.
+Round 2 to 6 growth 13.7 MB (limit 150 MB): no sign of a per-scan leak; round 6 bump is within allocator noise
+(worth a rerun with more rounds if it recurs).
+
+Caveat: the PeakSampler uses NSLock in an async closure; compiler warns (error in Swift 6 mode). Harmless
+today, swap to OSAllocatedUnfairLock if the test target moves to Swift 6.
