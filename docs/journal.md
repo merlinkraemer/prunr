@@ -410,3 +410,4 @@
 2026-12-10 17:00 prunr thread nightly: stopped 10 Dec by PM; landed rate limit, long-scan tests, audits; night/N10-all waits on Mac job dac3d0d71. Summary docs/nights/2026-12-10.md
 2026-12-10 17:34 prunr thread nightly: night/N10-all landed on local main (Mac PASS 622, 1 skipped on-demand sim)
 2026-12-13 01:31 prunr thread recon: weekly recon per PM; STATE synced (no run armed, landing sign-up 5 versions on canvas awaiting pick, branch drop list in item 4)
+2026-12-13 01:32 prunr thread cleanup: dropped stale branches per PM recon (tips for recovery: drain/O51-2026-11-04@aa52407 night/N2-O51@88abf12 night/N2-bench-main@a34c659 feat/brew-download@8e8f2d0 night/N5-landing@67e767c worktree-bridge-cse_01HSJsucoSoyodR8DW3YMndt@bdcc7b9 worktree-bridge-cse_01HSJsueTHg73cqe6tVn6Rew@bdcc7b9 worktree-bridge-cse_01HSJsugi9gpLGNJsTYg8Dwi@bdcc7b9)
