@@ -1,10 +1,12 @@
 # Prunr - state
 
-_Updated: 2026-12-10 by prunr thread (claude-rc, on dev). Live state only, max ~80 lines. History: docs/journal.md, facts: memory, long-term: docs/product-roadmap-2026-09-07.md._
+_Updated: 2026-12-13 (weekly recon) by prunr thread (claude-rc, on dev). Live state only, max ~80 lines. History: docs/journal.md, facts: memory, long-term: docs/product-roadmap-2026-09-07.md._
 
 ## Direction
-Stage: off ICE for the week of 7-11 Dec (Merlin 7 Dec: "do another prunr push"; PM go 8 Dec 14:18 UTC). Nightly runs armed, see ## Run
-nightly: stopped 2026-12-10 (sprint 13:50-17:00 UTC, seat, cap 2, desk mac; stopped by PM). Summary: docs/nights/2026-12-10.md
+Stage: push week 7-11 Dec is over (Merlin 7 Dec: "do another prunr push"). No night run armed; landing sign-up pick is the live thread work. Linux version parked until Pad ships.
+## Run
+nightly: none armed (last: stopped 2026-12-10, sprint 13:50-17:00 UTC, seat, cap 2; summary docs/nights/2026-12-10.md)
+review: sign-up block, 5 versions on the claude.ai design canvas (link in chat 12-11); live popover :4193/landing-live/
 open: none - night/N10-all landed on local main after the stop (Mac PASS 622).
 backlog left: none from the 10 Dec list; next candidates from docs/audits/ (dead code removal, older migration tests).
 
@@ -24,11 +26,11 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
    d. low/info: non-timing-safe token compare, GitHub secret scanning off, release.yml input interpolation
    - built 12-08 night on night/N4-security (7fe6810, website tests 20/20, 2 Fable rounds; mac test 20261208-143048-N4-d6f1eabf0-test pending). Endpoint now needs FEEDBACK_SHARED_TOKEN in Vercel and fails closed (503) without it. The app ships the token "prunr-alpha-feedback-v1" (FeedbackService.swift:90), so a new value breaks feedback from alpha.28 and older.
    - decide: 1 (rec) set FEEDBACK_SHARED_TOKEN to the current app value, then land + deploy; 2 ship an app build with a new token first, then rotate. You: enable GitHub secret scanning + push protection. History not rewritten (old tailnet host, a Cloudflare account id in .wrangler cache, old paths) - branch: night/N4-security
-4. Unmerged branches (cleanup 11-24): chore/social-gif, chore/social-gif-v2, feat/demo-mode (keep, marketing tooling), drain/O51 (land? perf: resolve dir ids once per chunk, never Mac-tested on its own), feat/brew-download local+remote (drop, superseded by the live download page) - rec: drop feat/brew-download on your yes - branch: see list
+4. Unmerged branches (recon 12-13): keep chore/social-gif, chore/social-gif-v2, feat/demo-mode (marketing tooling); drop on your yes: drain/O51 + night/N2-O51 + night/N2-bench-main (speed fix measured slower), feat/brew-download local+remote (superseded), night/N5-landing (variants rejected 12-10), 3 stale worktree-bridge-cse_* branches (at the alpha.28 release commit, no own work) - rec: drop the list - branch: see list
 5. v33 post-update freeze fix (night/N2-v33-rebuild): now Mac-validated 12-09, full suite PASS. The 45-min timeouts were a test bug (seed never created the index row, untimed wait), fixed test-only; Fable review found the fix sound. Speed fix O51 measured 12-09: clustered 1-2% faster, scattered ~10% slower, rec drop it. Report: docs/nights/2026-12-09-T1-freeze-hang.md
    - decide: 1 (rec) land the freeze fix and ship it in the next alpha; 2 hold. UI leftovers for your pick: pending category shows a blank list ("Updating index..." row, rec, or keep blank); a tap can strand mid-load if the rebuild finishes in between; pending tap no longer reveals a sole file in Finder - branch: night/N2-v33-rebuild
 
-7. Landing (Merlin 12-10): keep the current page; variants A/B/C rejected. Building on feat/landing-live-popover: interactive 1:1 web replica of the popover (hover, click, drill-down) instead of screenshots, plus the Homebrew line. Preview will be :4193/landing-live/ - branch: feat/landing-live-popover
+7. Landing (Merlin 12-10/11): current page kept, live popover replica + Homebrew line built (bar track/hover and full-width page push taken from the app code 12-11). Sign-up block still "very bad" (Merlin 12-11): Fable drew 5 versions on a claude.ai canvas (A download first, B notify first + links, C tabs, D terminal first, E grouped list) - rec: A (Fable), B if email stays primary - waiting on his pick - branch: feat/landing-live-popover (not merged; main push = Pages deploy)
 
 8. Launch pack drafts (12-08 night) on night/N6-launch-pack (1abe095, 3 Fable rounds). Review: https://dev.tail87069a.ts.net:4193/launch-pack/. Recs: Show HN on the repo URL, first comment in your own words (HN bans generated text), r/macapps R1, launch Tue 12 Jan 2027 14:00 UTC. Blockers before launch: v33 freeze fix shipped, feedback token decision, README "Nothing leaves your Mac" is wrong, landing still "coming soon". Keep the pack off public main (playbook + price idea). DiskFox already does "what changed" - branch: night/N6-launch-pack
 
@@ -54,6 +56,7 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 Nightly run 8-10 Dec: see ## Run. Earlier: Q1-Q18 and O1-O52 done or folded into alpha.25 (journal). Open doubts carried from the hands-on build: O27a watcher churn from browser WAL (watch in feedback); O30a quiesce-timeout error copy needs Merlin if it ever shows.
 
 ## Rundown
+- 2026-12-13 recon: nothing running, Mac queue empty. Local main 96 commits ahead of origin (unpushed; note item 3b: STATE/journal carry the tailnet host, publishes on push). Landing: live popover done, sign-up 5 versions waiting on pick.
 - 2026-12-10 sprint: signup rate limit + long-scan perf/leak tests + code audits landed locally; data-safety tests, 90-day DB simulation and a rare crash fix landed after the stop (Mac PASS 622). Mac queue was the bottleneck (150 MB result copy per job).
 - 2026-12-10: night 9 Dec done. Landed locally (not pushed): Mac tests no longer quit Prunr, fuzz hardening + footer crash fix, research docs (competitors, App Store vs DMG, pricing). Main Mac PASS.
 - Ready to pick: v33 freeze fix (Mac PASS, land rec), demo GIFs, landing variants, launch pack. O51 speed fix: drop (slower on scattered dirs).
