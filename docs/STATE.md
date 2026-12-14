@@ -30,9 +30,9 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 5. v33 post-update freeze fix (night/N2-v33-rebuild): now Mac-validated 12-09, full suite PASS. The 45-min timeouts were a test bug (seed never created the index row, untimed wait), fixed test-only; Fable review found the fix sound. Speed fix O51 measured 12-09: clustered 1-2% faster, scattered ~10% slower, rec drop it. Report: docs/nights/2026-12-09-T1-freeze-hang.md
    - decide: 1 (rec) land the freeze fix and ship it in the next alpha; 2 hold. UI leftovers for your pick: pending category shows a blank list ("Updating index..." row, rec, or keep blank); a tap can strand mid-load if the rebuild finishes in between; pending tap no longer reveals a sole file in Finder - branch: night/N2-v33-rebuild
 
-7. Landing (Merlin 12-10/11): current page kept, live popover replica + Homebrew line built (bar track/hover and full-width page push taken from the app code 12-11). Sign-up block still "very bad" (Merlin 12-11): Fable drew 5 versions on a claude.ai canvas (A download first, B notify first + links, C tabs, D terminal first, E grouped list) - rec: A (Fable), B if email stays primary - waiting on his pick - branch: feat/landing-live-popover (not merged; main push = Pages deploy)
+7. Landing: live popover replica + Homebrew line built; sign-up = version B picked 12-14 (email pill + "Get updates", download as text link with caption, quiet brew line), built + previewed at :4193/landing-live/ - rec: merge to main once he's happy (main push = Pages deploy) - branch: feat/landing-live-popover
 
-8. Launch pack drafts (12-08 night) on night/N6-launch-pack (1abe095, 3 Fable rounds). Review: https://dev.tail87069a.ts.net:4193/launch-pack/. Recs: Show HN on the repo URL, first comment in your own words (HN bans generated text), r/macapps R1, launch Tue 12 Jan 2027 14:00 UTC. Blockers before launch: v33 freeze fix shipped, feedback token decision, README "Nothing leaves your Mac" is wrong, landing still "coming soon". Keep the pack off public main (playbook + price idea). DiskFox already does "what changed" - branch: night/N6-launch-pack
+8. Launch pack drafts (12-08 night) on night/N6-launch-pack (1abe095, 3 Fable rounds). Review: <review-host>:4193/launch-pack/. Recs: Show HN on the repo URL, first comment in your own words (HN bans generated text), r/macapps R1, launch Tue 12 Jan 2027 14:00 UTC. Blockers before launch: v33 freeze fix shipped, feedback token decision, README "Nothing leaves your Mac" is wrong, landing still "coming soon". Keep the pack off public main (playbook + price idea). DiskFox already does "what changed" - branch: night/N6-launch-pack
 
 9. Demo GIFs (Merlin 12-10): too automated, he records his own. night/N3-demo-gifs parked (renderer kept as tooling).
 
@@ -60,5 +60,5 @@ Nightly run 8-10 Dec: see ## Run. Earlier: Q1-Q18 and O1-O52 done or folded into
 - 2026-12-10 sprint: signup rate limit + long-scan perf/leak tests + code audits landed locally; data-safety tests, 90-day DB simulation and a rare crash fix landed after the stop (Mac PASS 622). Mac queue was the bottleneck (150 MB result copy per job).
 - 2026-12-10: night 9 Dec done. Landed locally (not pushed): Mac tests no longer quit Prunr, fuzz hardening + footer crash fix, research docs (competitors, App Store vs DMG, pricing). Main Mac PASS.
 - Ready to pick: v33 freeze fix (Mac PASS, land rec), demo GIFs, landing variants, launch pack. O51 speed fix: drop (slower on scattered dirs).
-- Review: https://dev.tail87069a.ts.net:4193/demo-gifs/ , :4193/landing-variants/ , :4193/launch-pack/
+- Review: <review-host>:4193/demo-gifs/ , :4193/landing-variants/ , :4193/launch-pack/
 - alpha.28 build 29 live. Local main ahead of origin (unpushed).
