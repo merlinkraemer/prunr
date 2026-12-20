@@ -13,3 +13,5 @@ never: push to main (CI + Pages deploy), release workflow, notarise, Sparkle app
 scope fence: `docs/appcast.xml`, `Releases/`, `.github/workflows/`, release/notarise scripts
 mac batching: Omarchy is Merlin's daily system; the Mac is online only when he boots macOS (Merlin 2026-12-02). Workers `mac-queue add` only (jobs wait and drain on their own, a waiting job is normal), never drain or ssh mbp. Hands-on Mac items go to ~/dev/pm/mac-needs.md for the batched Mac session
 lane rules: core screen settled 2026-10-11 (Merlin lifted the "no code" rule); build per docs/core-screen-episodes-prd-2026-10-11.md
+own priorities: finish paused work -> bugs -> tests -> perf -> cleanup (candidates in docs/audits/)
+run limits: Mac builds/tests only via mac-queue; one worker per worktree, never two on the same paths

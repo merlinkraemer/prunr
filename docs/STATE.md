@@ -1,12 +1,12 @@
 # Prunr - state
 
-_Updated: 2026-12-13 (weekly recon) by prunr thread (claude-rc, on dev). Live state only, max ~80 lines. History: docs/journal.md, facts: memory, long-term: docs/product-roadmap-2026-09-07.md._
+_Updated: 2026-12-20 (weekly recon) by prunr thread (claude-rc, on dev). Live state only, max ~80 lines. History: docs/journal.md, facts: memory, long-term: docs/product-roadmap-2026-09-07.md._
 
 ## Direction
-Stage: push week 7-11 Dec is over (Merlin 7 Dec: "do another prunr push"). No night run armed; landing sign-up pick is the live thread work. Linux version parked until Pad ships.
+Stage: push week 7-11 Dec is over. No night run armed; landing page (live popover + sign-up B) is the live thread work, waiting on Merlin's look since 12-14. Linux version parked until Pad ships.
 ## Run
 nightly: none armed (last: stopped 2026-12-10, sprint 13:50-17:00 UTC, seat, cap 2; summary docs/nights/2026-12-10.md)
-review: sign-up block, 5 versions on the claude.ai design canvas (link in chat 12-11); live popover :4193/landing-live/
+review: landing preview :4193/landing-live/ (sign-up B + popover matched to the real app 12-14; served by systemd unit review@4193)
 open: none - night/N10-all landed on local main after the stop (Mac PASS 622).
 backlog left: none from the 10 Dec list; next candidates from docs/audits/ (dead code removal, older migration tests).
 
@@ -21,7 +21,7 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 2. Background reconciliation + watcher pre-arm still gated on Full Disk Access; access loss after a scan would show skipped folders as a big shrink - rec: decide after beta feedback - branch: none
 3. Security review 2026-11-23 (PM review 2026-11-23, repo is public): no secrets in repo or history. Not fixed, per Merlin 11-23 "no fixes should run now":
    a. medium: hardcoded default feedback token in website/api/feedback.js:9 (anyone can post feedback, spam/Brevo cost only)
-   b. low: tailnet hostname in docs/STATE.md and docs/journal.md on origin/main
+   b. low: tailnet hostname in docs/STATE.md and docs/journal.md on origin/main - scrubbed on local main 12-14, leaves origin with the next push (history keeps it)
    c. low: real home paths/username in MainViewModel.swift:315, docs/cpu-leak-analysis-2026-06-15.md, docs/real-data-harness.md
    d. low/info: non-timing-safe token compare, GitHub secret scanning off, release.yml input interpolation
    - built 12-08 night on night/N4-security (7fe6810, website tests 20/20, 2 Fable rounds; mac test 20261208-143048-N4-d6f1eabf0-test pending). Endpoint now needs FEEDBACK_SHARED_TOKEN in Vercel and fails closed (503) without it. The app ships the token "prunr-alpha-feedback-v1" (FeedbackService.swift:90), so a new value breaks feedback from alpha.28 and older.
@@ -35,6 +35,8 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 8. Launch pack drafts (12-08 night) on night/N6-launch-pack (1abe095, 3 Fable rounds). Review: <review-host>:4193/launch-pack/. Recs: Show HN on the repo URL, first comment in your own words (HN bans generated text), r/macapps R1, launch Tue 12 Jan 2027 14:00 UTC. Blockers before launch: v33 freeze fix shipped, feedback token decision, README "Nothing leaves your Mac" is wrong, landing still "coming soon". Keep the pack off public main (playbook + price idea). DiskFox already does "what changed" - branch: night/N6-launch-pack
 
 9. Demo GIFs (Merlin 12-10): too automated, he records his own. night/N3-demo-gifs parked (renderer kept as tooling).
+
+11. Push local main to origin (99 commits, docs/tests/website-api only, secret scan clean, host scrubbed). PM relayed a go 12-14; asked Merlin first-hand in chat, no answer yet - rec: yes - branch: main
 
 10. New from night 10 Dec (rec first):
    a. Signup rate limit landed on local main (website tests 47/47, Fable reviewed). Goes live only with a Vercel API deploy - rec: deploy together with the feedback token change (item 3) - branch: main
@@ -56,6 +58,7 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 Nightly run 8-10 Dec: see ## Run. Earlier: Q1-Q18 and O1-O52 done or folded into alpha.25 (journal). Open doubts carried from the hands-on build: O27a watcher churn from browser WAL (watch in feedback); O30a quiesce-timeout error copy needs Merlin if it ever shows.
 
 ## Rundown
+- 2026-12-20 recon: nothing running, no Prunr jobs in the Mac queue. Local main 99 ahead of origin, push waits on Merlin (item 11). Landing preview waits on his look (item 7).
 - 2026-12-13 recon: nothing running, Mac queue empty. Local main 96 commits ahead of origin (unpushed; note item 3b: STATE/journal carry the tailnet host, publishes on push). Landing: live popover done, sign-up 5 versions waiting on pick.
 - 2026-12-10 sprint: signup rate limit + long-scan perf/leak tests + code audits landed locally; data-safety tests, 90-day DB simulation and a rare crash fix landed after the stop (Mac PASS 622). Mac queue was the bottleneck (150 MB result copy per job).
 - 2026-12-10: night 9 Dec done. Landed locally (not pushed): Mac tests no longer quit Prunr, fuzz hardening + footer crash fix, research docs (competitors, App Store vs DMG, pricing). Main Mac PASS.
