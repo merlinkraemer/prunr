@@ -1,4 +1,4 @@
-# Prunr — agent notes
+# Prunr - agent notes
 
 macOS menu bar app (Swift/SwiftUI, XcodeGen `project.yml`) plus `website/` (Vite, Vercel API, GitHub Pages).
 Docs index: `docs/README.md`. Lessons: `docs/lessons.md`.
@@ -11,7 +11,8 @@ may land: docs, scripts, tests, website/api backend, and non-UI app slices of th
 must ask: user-visible (UI, copy, UX, visuals, website pages), data/schema, scan/storage logic, pricing, roadmap/scope
 never: push to main (CI + Pages deploy), release workflow, notarise, Sparkle appcast, Vercel/Pages deploy, Brevo sends, secrets
 scope fence: `docs/appcast.xml`, `Releases/`, `.github/workflows/`, release/notarise scripts
-mac batching: Omarchy is Merlin's daily system; the Mac is online only when he boots macOS (Merlin 2026-12-02). Workers `mac-queue add` only (jobs wait and drain on their own, a waiting job is normal), never drain or ssh mbp. Hands-on Mac items go to ~/dev/pm/mac-needs.md for the batched Mac session
-lane rules: core screen settled 2026-10-11 (Merlin lifted the "no code" rule); build per docs/core-screen-episodes-prd-2026-10-11.md
+deploy facts: a push to main runs CI, and Pages when `website/**` or `docs/appcast.xml` changed; the Vercel API deploys only by CLI, never on push
+mac: online only when Merlin boots macOS. Workers only `mac-queue add` (waiting jobs are normal and drain on their own); never drain or ssh mbp. Hands-on Mac items go to `~/dev/pm/mac-needs.md`
+core screen: build per `docs/core-screen-episodes-prd-2026-10-11.md`
 own priorities: finish paused work -> bugs -> tests -> perf -> cleanup (candidates in docs/audits/)
-run limits: Mac builds/tests only via mac-queue; one worker per worktree, never two on the same paths
+run limits: one worker per worktree, never two on the same paths
