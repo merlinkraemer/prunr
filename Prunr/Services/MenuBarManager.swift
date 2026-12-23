@@ -1120,12 +1120,21 @@ final class MenuBarManager: NSObject {
 
     /// Applies scope changes that require deleting existing snapshots, then refreshes
     /// all visible menu-bar state so the popover reflects the new scope immediately.
-    func applyScopeChanges() async throws {
+    /// The folder switches only once the old history is gone: a history must never
+    /// hold two folders, and a failure before that leaves everything as it was.
+    func applyScopeChanges(
+        newFolder: URL? = nil,
+        quiesceTimeout: Duration = MenuBarManager.scanQuiesceTimeout
+    ) async throws {
         defer { isScopeChangeInProgress = false }
-        guard await quiesceScansForScopeChange() else {
+        guard await quiesceScansForScopeChange(timeout: quiesceTimeout) else {
             throw ScopeChangeError.scansDidNotStop
         }
         try await baselineService.resetBaseline()
+        if let newFolder {
+            SettingsStore.shared.setMainBasePath(newFolder)
+        }
+        SettingsStore.shared.clearPendingScopeChanges()
         await DatabaseCleanupService.shared.performAutoCleanup()
         await refreshAfterBaselineReset()
         configureFileWatcherIfNeeded()

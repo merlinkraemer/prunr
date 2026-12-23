@@ -2697,6 +2697,136 @@ final class PrunrSmokeTests: XCTestCase {
 
             XCTAssertFalse(succeeded)
             XCTAssertTrue(manager.noBaseline)
+            XCTAssertEqual(manager.errorMessage, "The scan did not finish. The folder could not be found.")
+        }
+    }
+
+    @MainActor
+    func testFirstScanOnAFullDiskSaysSoAndWorksOnceThereIsRoom() async throws {
+        let root = try createTrackedPathDirectory(named: "PrunrFullDisk")
+        defer { try? FileManager.default.removeItem(at: root) }
+        for index in 0..<600 {
+            let name = "file-with-a-rather-long-name-\(index)-\(String(repeating: "x", count: 80))"
+            try Data("x".utf8).write(to: root.appendingPathComponent(name))
+        }
+
+        try await withEmptyTemporaryDatabase { _ in
+            let pool = try XCTUnwrap(DatabaseManager.shared.dbPool)
+            try await pool.writeWithoutTransaction { db in
+                let pages = try Int.fetchOne(db, sql: "PRAGMA page_count") ?? 0
+                try db.execute(sql: "PRAGMA max_page_count = \(pages)")
+            }
+            let manager = MenuBarManager()
+            manager.noBaseline = true
+            let trackedPath = TrackedPath(url: root, displayName: "Full")
+
+            let succeeded = await manager.loadInventory(trackedPathsOverride: [trackedPath])
+
+            XCTAssertFalse(succeeded)
+            XCTAssertTrue(manager.noBaseline)
+            XCTAssertEqual(
+                manager.errorMessage,
+                "The scan did not finish. Your disk is too full. Free up some space and try again."
+            )
+            let leftSnapshots = try await DatabaseManager.shared.fetchAllSnapshots()
+            XCTAssertEqual(leftSnapshots.count, 0)
+
+            try await pool.writeWithoutTransaction { db in
+                try db.execute(sql: "PRAGMA max_page_count = 1000000")
+            }
+            let retried = await manager.loadInventory(trackedPathsOverride: [trackedPath])
+            XCTAssertTrue(retried)
+            XCTAssertFalse(manager.noBaseline)
+            XCTAssertNil(manager.errorMessage)
+        }
+    }
+
+    func testScanFailureTextsAreShortAndNotTechnical() {
+        let cause = NSError(domain: "Test", code: 7, userInfo: [NSLocalizedDescriptionKey: "SQLite error 13"])
+        let errors: [any Error] = [
+            ScanError.permissionDenied("/Volumes/Data"),
+            ScanError.invalidPath,
+            ScanError.stalled("/Volumes/Data/a"),
+            ScanError.traversalFailed("/Volumes/Data/b"),
+            ScanError.unknown(cause),
+            cause
+        ]
+        for error in errors {
+            let text = ScanError.panelText(for: error, freeBytes: 80_000_000_000)
+            XCTAssertTrue(text.hasPrefix("The scan "), text)
+            XCTAssertLessThan(text.count, 130, text)
+            XCTAssertFalse(text.contains("SQLite"), text)
+            XCTAssertFalse(text.contains("too full"), text)
+        }
+        XCTAssertTrue(
+            ScanError.panelText(for: ScanError.stalled("/x"), freeBytes: nil).contains("If macOS asked you a question")
+        )
+    }
+
+    func testPickedFolderIsPendingOnlyWhenItDiffers() {
+        let documents = URL(fileURLWithPath: "/Users/sample/Documents", isDirectory: true)
+
+        XCTAssertEqual(FolderChange.pending(picked: documents, currentPath: "/Users/sample")?.path, documents.path)
+        XCTAssertNil(FolderChange.pending(picked: documents, currentPath: "/Users/sample/Documents"))
+        XCTAssertNil(FolderChange.pending(picked: documents, currentPath: "/Users/sample/Documents/"))
+    }
+
+    @MainActor
+    func testApplyingANewFolderSwitchesItAndLeavesNoOldHistory() async throws {
+        let oldRoot = try createTrackedPathDirectory(named: "PrunrOldFolder")
+        let newRoot = try createTrackedPathDirectory(named: "PrunrNewFolder")
+        defer {
+            try? FileManager.default.removeItem(at: oldRoot)
+            try? FileManager.default.removeItem(at: newRoot)
+        }
+
+        try await withEmptyTemporaryDatabase { _ in
+            try await self.withIsolatedTrackedPathSettings(mainBaseURL: oldRoot) {
+                let settings = SettingsStore.shared
+                _ = try await BaselineService.shared.createBaseline(trackedPath: settings.mainTrackedPath)
+                let manager = MenuBarManager()
+                await manager.checkBaseline()
+                XCTAssertFalse(manager.noBaseline)
+
+                try await manager.applyScopeChanges(newFolder: newRoot)
+
+                XCTAssertEqual(settings.mainBasePath, newRoot.standardizedFileURL.path)
+                XCTAssertFalse(settings.hasPendingScopeChanges)
+                XCTAssertTrue(manager.noBaseline)
+                XCTAssertFalse(manager.isScopeChangeInProgress)
+                let snapshots = try await DatabaseManager.shared.fetchAllSnapshots()
+                XCTAssertEqual(snapshots.count, 0)
+            }
+        }
+    }
+
+    @MainActor
+    func testFolderStaysWhenScansDoNotStopForTheChange() async throws {
+        let oldRoot = try createTrackedPathDirectory(named: "PrunrKeptFolder")
+        let newRoot = try createTrackedPathDirectory(named: "PrunrRefusedFolder")
+        defer {
+            try? FileManager.default.removeItem(at: oldRoot)
+            try? FileManager.default.removeItem(at: newRoot)
+        }
+
+        try await withEmptyTemporaryDatabase { _ in
+            try await self.withIsolatedTrackedPathSettings(mainBaseURL: oldRoot) {
+                let settings = SettingsStore.shared
+                _ = try await BaselineService.shared.createBaseline(trackedPath: settings.mainTrackedPath)
+                let manager = MenuBarManager()
+                manager.isLoading = true
+
+                do {
+                    try await manager.applyScopeChanges(newFolder: newRoot, quiesceTimeout: .milliseconds(200))
+                    XCTFail("Expected the change to be refused")
+                } catch MenuBarManager.ScopeChangeError.scansDidNotStop {
+                }
+
+                XCTAssertEqual(settings.mainBasePath, oldRoot.standardizedFileURL.path)
+                XCTAssertFalse(settings.hasPendingScopeChanges)
+                let snapshots = try await DatabaseManager.shared.fetchAllSnapshots()
+                XCTAssertEqual(snapshots.count, 1)
+            }
         }
     }
 

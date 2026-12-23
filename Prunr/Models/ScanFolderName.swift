@@ -1,5 +1,15 @@
 import Foundation
 
+/// A folder picked in Settings. Nothing switches until the user applies it.
+enum FolderChange {
+    /// The picked folder, or nil when it is the one Prunr already watches.
+    static func pending(picked: URL, currentPath: String) -> URL? {
+        let pickedURL = picked.standardizedFileURL
+        let currentURL = URL(fileURLWithPath: currentPath, isDirectory: true).standardizedFileURL
+        return pickedURL.path == currentURL.path ? nil : pickedURL
+    }
+}
+
 struct ScanFolderName: Equatable {
     let path: String
     private let homePath: String

@@ -261,6 +261,9 @@ private struct FolderSettingsTab: View {
     @State private var permissionsService = PermissionsService.shared
     @State private var showingBasePathPicker = false
     @Binding var isApplyingScopeChanges: Bool
+    /// Picked but not applied; closing Settings forgets it.
+    @State private var pendingFolder: URL? = nil
+    @State private var didApplyFail = false
     @State private var showApplyConfirmation = false
     @State private var showingAppliedNotice = false
     @State private var applyStatusText = ""
@@ -274,6 +277,24 @@ private struct FolderSettingsTab: View {
 
     private var folder: ScanFolderName {
         ScanFolderName(path: settingsStore.mainBasePath)
+    }
+
+    private var shownFolder: ScanFolderName {
+        ScanFolderName(path: pendingFolder?.path ?? settingsStore.mainBasePath)
+    }
+
+    private var hasFolderToApply: Bool {
+        pendingFolder != nil || settingsStore.hasPendingScopeChanges
+    }
+
+    private var applyBarText: String {
+        if isScanInProgress {
+            return "Apply is available when the current scan finishes."
+        }
+        if didApplyFail {
+            return "The folder was not changed. Try again in a moment."
+        }
+        return "Changing the folder starts your history over."
     }
 
     private var accessDetail: String {
@@ -302,12 +323,12 @@ private struct FolderSettingsTab: View {
                 Form {
                     Section {
                         HStack(spacing: 10) {
-                            Image(systemName: folder.isHome ? "house.fill" : "folder.fill")
+                            Image(systemName: shownFolder.isHome ? "house.fill" : "folder.fill")
                                 .foregroundStyle(.blue)
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(folder.title)
-                                Text(folder.displayPath)
+                                Text(shownFolder.title)
+                                Text(shownFolder.displayPath)
                                     .font(.system(size: 11, design: .monospaced))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
@@ -364,20 +385,24 @@ private struct FolderSettingsTab: View {
                 .formStyle(.grouped)
                 .hiddenScrollIndicators()
 
-                if settingsStore.hasPendingScopeChanges && !isApplyingScopeChanges {
+                if hasFolderToApply && !isApplyingScopeChanges {
                     Divider()
 
                     HStack(spacing: 10) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
 
-                        Text(isScanInProgress
-                             ? "Apply is available when the current scan finishes."
-                             : "Changing the folder starts your history over.")
+                        Text(applyBarText)
                             .font(.caption)
                             .foregroundStyle(.secondary)
 
                         Spacer()
+
+                        if pendingFolder != nil {
+                            Button("Cancel") {
+                                discardPendingFolder()
+                            }
+                        }
 
                         Button("Apply") {
                             showApplyConfirmation = true
@@ -415,7 +440,8 @@ private struct FolderSettingsTab: View {
             allowsMultipleSelection: false
         ) { result in
             if case .success(let urls) = result, let url = urls.first {
-                settingsStore.setMainBasePath(url)
+                pendingFolder = FolderChange.pending(picked: url, currentPath: settingsStore.mainBasePath)
+                didApplyFail = false
             }
         }
         .confirmationDialog(
@@ -426,7 +452,9 @@ private struct FolderSettingsTab: View {
             Button("Change and Start Over", role: .destructive) {
                 applyFolderChange()
             }
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) {
+                discardPendingFolder()
+            }
         } message: {
             Text("Changing the folder starts your history over.")
         }
@@ -513,18 +541,26 @@ private struct FolderSettingsTab: View {
         }
     }
 
+    private func discardPendingFolder() {
+        pendingFolder = nil
+        didApplyFail = false
+    }
+
     private func applyFolderChange() {
         isApplyingScopeChanges = true
+        didApplyFail = false
         applyStatusText = "Clearing the old history."
 
         Task {
             if (try? await performFolderChange()) != nil {
-                settingsStore.clearPendingScopeChanges()
+                pendingFolder = nil
                 showingAppliedNotice = true
                 Task {
                     try? await Task.sleep(for: .seconds(2))
                     showingAppliedNotice = false
                 }
+            } else {
+                didApplyFail = true
             }
             isApplyingScopeChanges = false
         }
@@ -533,10 +569,14 @@ private struct FolderSettingsTab: View {
     private func performFolderChange() async throws {
         if let manager {
             applyStatusText = "Switching folders."
-            try await manager.applyScopeChanges()
+            try await manager.applyScopeChanges(newFolder: pendingFolder)
         } else {
             await scanService.cancelScan()
             try await baselineService.resetBaseline()
+            if let pendingFolder {
+                settingsStore.setMainBasePath(pendingFolder)
+            }
+            settingsStore.clearPendingScopeChanges()
             applyStatusText = "Cleaning up."
             await DatabaseCleanupService.shared.performAutoCleanup()
         }
