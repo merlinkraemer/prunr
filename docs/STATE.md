@@ -7,6 +7,7 @@ Landing page (live popover + sign-up B) is the live thread work, waiting on Merl
 
 ## Run
 nightly: none armed (last stopped 2026-12-10, docs/nights/2026-12-10.md)
+full review (Merlin 12-23, "code review the whole thing"): find stage running. Results in .lab/audit-2026-12-23/findings/<area>.json (local only, not in git). Credit workers R1-R6 (up to $30, reviews only, no commits; branches drain/R*) cover the areas left; db-real and engine-linux still need a seat run. Next: merge duplicates, skeptic check (3 per serious finding), gap round, REPORT.md, then fixes (scan logic and visible changes on branches for Merlin). Mac tests: gh workflow run ci.yml --ref <side branch>, works without his laptop.
 review: landing preview :4193/landing-live/ (systemd user unit review@4193)
 backlog: none queued; candidates in docs/audits/ (dead code removal, older migration tests)
 
@@ -33,7 +34,7 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
    a. Signup rate limit is on local main, live only after a Vercel API deploy - rec: deploy with item 3
    b. Browsers writing nonstop cost ~1 refresh/s: ignore -wal/-shm/-journal files in the watcher filter (scan logic) - rec: yes, small - branch: none yet
    c. Sizes just under a unit read "1000 KB" instead of "1 MB" (copy) - rec: fix - branch: none yet
-11. Push the CI fix (Xcode project file only; main itself was pushed 12-23 on his go, Pages ok, CI red because the project file lagged the new test files) - rec: yes - branch: main
+11. Push the CI fix to main (project file + docs; all 3 GitHub checks passed on side branch ci/project-sync 12-23) - rec: yes - branch: main
 
 ## Done recently
 See docs/journal.md. Last: AGENTS/STATE clean-up 12-22, sign-up B built 12-14, night 10 Dec landed (Mac PASS 622), alpha.28 live 11-30.
@@ -42,6 +43,6 @@ See docs/journal.md. Last: AGENTS/STATE clean-up 12-22, sign-up B built 12-14, n
 Q1-Q18 and O1-O52 done or folded into alpha.25; O51 speed fix dropped (slower on scattered dirs). Open doubts: O27a watcher churn from browser WAL (item 10b); O30a quiesce-timeout error copy needs Merlin if it ever shows.
 
 ## Rundown
-- Nothing running, no Prunr jobs in the Mac queue.
+- Full review running, see ## Run. No Prunr jobs in the Mac queue.
 - First: Merlin's look at the landing page (7) and his go for the CI fix push (11).
 - Ready to pick: freeze fix (5), feedback token (3), launch pack (8), small fixes (10b, 10c).
