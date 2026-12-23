@@ -1481,13 +1481,13 @@ final class MenuBarManager: NSObject {
                 let label = URL(fileURLWithPath: path).lastPathComponent
                 runtimeBlockedLocations = [label.isEmpty ? path : label]
                 if !isAutomatic {
-                    errorMessage = "Permission denied: \(path)"
+                    errorMessage = ScanError.panelText(for: scanError, freeBytes: nil)
                 }
                 if !hadBaselineAtStart { noBaseline = true }
             } else {
                 Self.logger.error("Error loading inventory: \(error.localizedDescription, privacy: .public)")
                 if !isAutomatic {
-                    errorMessage = "Scan failed: \(error.localizedDescription)"
+                    errorMessage = ScanError.panelText(for: error, freeBytes: DiskFull.freeBytes())
                 }
                 if !hadBaselineAtStart { noBaseline = true }
             }

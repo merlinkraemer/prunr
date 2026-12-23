@@ -153,6 +153,66 @@ final class DatabaseStartupTests: PrunrTestCase {
         }
     }
 
+    func testDatabaseOpensWhenLeftoverRefreshRowsCannotBeCleared() throws {
+        let directory = try createTrackedPathDirectory(named: "PrunrStaleStaging")
+        let dbPath = directory.appendingPathComponent("prunr.sqlite").path
+        defer {
+            try? DatabaseManager.shared.close()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        try DatabaseManager.shared.initialize(at: dbPath)
+        try XCTUnwrap(DatabaseManager.shared.dbPool).write { db in
+            try db.execute(sql: """
+                INSERT INTO workingSetRefreshStaging (sessionId, dir, name, sizeBytes, category, subcategory)
+                VALUES ('interrupted', '/x/', 'a', 1, 'other', '')
+                """)
+            try db.execute(sql: """
+                CREATE TRIGGER refuseClearing BEFORE DELETE ON workingSetRefreshStaging
+                BEGIN SELECT RAISE(ABORT, 'no room'); END
+                """)
+        }
+        try DatabaseManager.shared.close()
+
+        XCTAssertNoThrow(try DatabaseManager.shared.initialize(at: dbPath))
+
+        let pool = try XCTUnwrap(DatabaseManager.shared.dbPool)
+        try pool.write { try $0.execute(sql: "DROP TRIGGER refuseClearing") }
+        try DatabaseManager.shared.close()
+        try DatabaseManager.shared.initialize(at: dbPath)
+        let leftover = try XCTUnwrap(DatabaseManager.shared.dbPool).read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM workingSetRefreshStaging")
+        }
+        XCTAssertEqual(leftover, 0, "The next launch with room clears the leftovers")
+    }
+
+    func testFullDiskAtLaunchNeverAdvisesDeletingTheHistory() {
+        let full = GRDB.DatabaseError(resultCode: .SQLITE_FULL)
+        let vague = [GRDB.DatabaseError(resultCode: .SQLITE_IOERR), GRDB.DatabaseError(resultCode: .SQLITE_CANTOPEN)]
+        let noFolder = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)
+
+        let texts = [
+            DatabaseManager.startupFailureText(full, freeBytes: nil),
+            DatabaseManager.startupFailureText(full, freeBytes: 80_000_000_000),
+            DatabaseManager.startupFailureText(vague[0], freeBytes: 0),
+            DatabaseManager.startupFailureText(vague[1], freeBytes: 4_000_000),
+            DatabaseManager.startupFailureText(noFolder, freeBytes: nil)
+        ]
+        for text in texts {
+            XCTAssertEqual(text, "Your disk is full. Free up some space and open Prunr again. Your history is kept.")
+        }
+
+        let migration = DatabaseManager.DatabaseError.insufficientDiskForMigration(required: 5_000_000_000, available: 0)
+        let migrationText = DatabaseManager.startupFailureText(migration, freeBytes: 0)
+        XCTAssertTrue(migrationText.contains("Your history is kept."))
+        XCTAssertFalse(migrationText.contains("delete"))
+
+        for error in vague {
+            XCTAssertFalse(DiskFull.isCause(of: error, freeBytes: 80_000_000_000))
+            XCTAssertFalse(DiskFull.isCause(of: error, freeBytes: nil))
+        }
+        XCTAssertFalse(DiskFull.isCause(of: GRDB.DatabaseError(resultCode: .SQLITE_CORRUPT), freeBytes: 0))
+    }
+
     func testMigrationHeadroomIsOneAndAHalfDatabaseSizesCapped() {
         XCTAssertEqual(DatabaseManager.migrationHeadroomRequirement(databaseBytes: 1_000_000), 1_500_000)
         XCTAssertEqual(

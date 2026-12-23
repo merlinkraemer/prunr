@@ -793,7 +793,27 @@ struct MenuBarView: View {
                         Text("Off")
                     }
                 }
-                .padding(.bottom, -6)
+                .padding(.bottom, shownErrorMessage == nil ? -6 : 0)
+
+                if let error = shownErrorMessage {
+                    onboardingHairline
+
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.orange)
+                            .frame(width: 16)
+                            .accessibilityHidden(true)
+
+                        Text(error)
+                            .font(.system(size: 13))
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.top, 10)
+                }
             }
         }
     }
@@ -1935,6 +1955,7 @@ struct MenuBarView: View {
         UserDefaults.standard.set(url.path, forKey: "onboardingChosenFolderPath")
         settingsStore.setMainBasePath(url)
         settingsStore.setPathEnabled(settingsStore.mainTrackedPath, enabled: true)
+        manager.errorMessage = nil
         refreshScanAccess()
 
         if manager.noBaseline {
