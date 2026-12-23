@@ -493,3 +493,4 @@ Nightly run 8-10 Dec: see ## Run. Earlier: Q1-Q18 and O1-O52 done or folded into
 2026-12-23 11:49 orch-worker R1-scan cost: $3.5146 (opus) — All three areas are reviewed, and each result file is saved and parses as JSON. Nothing was run on macOS, so findings that depend on Mac behaviour are traced in [branch drain/R1-scan-20261223]
 2026-12-23 11:53 orch-worker R2-data cost: $4.3347 (opus) — All three areas are reviewed and saved as valid JSON. No critical or high findings: - **speed:** 5 medium, 1 low - done - **concurrency:** 1 medium, 2 low - don [branch drain/R2-data-20261223]
 2026-12-23 15:38 prunr thread: review find stage done (29 areas, 198 findings, unverified; $15.91 credits); verify stage started; review scratch moved to ~/.cache/prunr-scratch
+2026-12-23 20:50 prunr thread: seat limit cut the verify stage; 18 serious findings checked, 0 refuted; 3 fix workers + 4 credit skeptics + rest-of-verify started
