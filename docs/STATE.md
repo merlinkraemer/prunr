@@ -1,6 +1,6 @@
 # Prunr - state
 
-_Updated: 2026-12-22. Live state only, keep under 6,000 bytes (only that much loads at session start). History and the longer 12-20 version: docs/journal.md. Long-term: docs/product-roadmap-2026-09-07.md._
+_Updated: 2026-12-23. Live state only, keep under 6,000 bytes (only that much loads at session start). History and the longer 12-20 version: docs/journal.md. Long-term: docs/product-roadmap-2026-09-07.md._
 
 ## Direction
 Landing page (live popover + sign-up B) is the live thread work, waiting on Merlin's look since 12-14. No night run armed. Linux version parked until Pad ships. Parked: website DMG vs App Store, price (~EUR 5.99 one-time); research in docs/research/.
@@ -33,7 +33,7 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
    a. Signup rate limit is on local main, live only after a Vercel API deploy - rec: deploy with item 3
    b. Browsers writing nonstop cost ~1 refresh/s: ignore -wal/-shm/-journal files in the watcher filter (scan logic) - rec: yes, small - branch: none yet
    c. Sizes just under a unit read "1000 KB" instead of "1 MB" (copy) - rec: fix - branch: none yet
-11. Push local main to origin (100+ commits: docs, tests, website API, small app fixes in 8 files; secret scan clean 12-14, tailnet host scrubbed from docs). It runs CI and a Pages deploy (website/** changed, pages themselves did not). PM relayed a go 12-14; Merlin asked directly, no answer yet - rec: yes - branch: main
+11. Push the CI fix (Xcode project file only; main itself was pushed 12-23 on his go, Pages ok, CI red because the project file lagged the new test files) - rec: yes - branch: main
 
 ## Done recently
 See docs/journal.md. Last: AGENTS/STATE clean-up 12-22, sign-up B built 12-14, night 10 Dec landed (Mac PASS 622), alpha.28 live 11-30.
@@ -43,5 +43,5 @@ Q1-Q18 and O1-O52 done or folded into alpha.25; O51 speed fix dropped (slower on
 
 ## Rundown
 - Nothing running, no Prunr jobs in the Mac queue.
-- First: Merlin's look at the landing page (7) and his answer on the push (11).
+- First: Merlin's look at the landing page (7) and his go for the CI fix push (11).
 - Ready to pick: freeze fix (5), feedback token (3), launch pack (8), small fixes (10b, 10c).
