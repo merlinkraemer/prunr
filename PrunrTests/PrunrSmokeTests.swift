@@ -1965,18 +1965,21 @@ final class PrunrSmokeTests: XCTestCase {
         }
     }
 
-    func testRecentChangeRefreshPromotesLargeFileBatchToFullScan() async throws {
+    func testRecentChangeRefreshPromotesManyChangedFoldersToFullScan() async throws {
         try await withTemporaryDatabase { [self] trackedPathId, snapshotId in
             let tempDirectory = try self.createTrackedPathDirectory(named: "PrunrRecentChangeOverflow")
             defer {
                 try? FileManager.default.removeItem(at: tempDirectory)
             }
 
-            let fileURLs = (0..<193).map { index in
-                tempDirectory.appendingPathComponent("file-\(index).bin")
+            let folderCount = RecentChangeService.maxSubtreeTargets + 1
+            let folderURLs = (0..<folderCount).map { index in
+                tempDirectory.appendingPathComponent("folder-\(index)", isDirectory: true)
             }
+            let fileURLs = folderURLs.map { $0.appendingPathComponent("file.bin") }
 
-            for fileURL in fileURLs {
+            for (folderURL, fileURL) in zip(folderURLs, fileURLs) {
+                try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
                 try Data(repeating: 0x09, count: 32).write(to: fileURL)
             }
 
@@ -1995,16 +1998,16 @@ final class PrunrSmokeTests: XCTestCase {
             }
 
             let trackedPath = TrackedPath(id: trackedPathId, url: tempDirectory, displayName: "Temp")
-            let result = await RecentChangeService.shared.refreshChangedPaths(Set(fileURLs), trackedPath: trackedPath)
+            let result = await RecentChangeService.shared.refreshChangedPaths(Set(folderURLs), trackedPath: trackedPath)
 
             guard case .needsFullScan = result else {
-                XCTFail("oversized incremental file batches should promote to a full scan")
+                XCTFail("oversized incremental folder batches should promote to a full scan")
                 return
             }
 
             let metadata = try await self.workingSetMetadataByPath()
-            XCTAssertEqual(metadata.count, 193)
-            XCTAssertEqual(metadata.values.reduce(0) { $0 + $1.sizeBytes }, 193 * 32)
+            XCTAssertEqual(metadata.count, folderCount)
+            XCTAssertEqual(metadata.values.reduce(0) { $0 + $1.sizeBytes }, Int64(folderCount * 32))
 
             let dbPool = try XCTUnwrap(DatabaseManager.shared.dbPool)
             let journalCount = try await dbPool.read { db in

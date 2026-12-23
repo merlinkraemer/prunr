@@ -178,7 +178,7 @@ final class FullScanDebtTests: PrunrTestCase {
             manager.recordFileWatcherChangeBatch(Self.burst())
             await manager.checkGrowth()
 
-            let scanned = try await self.waitUntil(seconds: 40) { try await self.snapshotCount() == 1 }
+            let scanned = try await self.waitUntil(seconds: 40) { manager.lastFullScanCompletedAt != nil }
             XCTAssertTrue(scanned)
         }
     }
@@ -413,7 +413,7 @@ final class FullScanDebtTests: PrunrTestCase {
         settings.hasPendingScopeChanges = false
 
         try await withEmptyTemporaryDatabase { _ in
-            let manager = await MenuBarManager()
+            let manager = MenuBarManager()
             if scanned {
                 let succeeded = await manager.loadInventory(isAutomatic: true)
                 XCTAssertTrue(succeeded)
