@@ -1831,7 +1831,8 @@ final class MenuBarManager: NSObject {
         reconciliationTask = Task { @MainActor in
             await performSilentReconciliation()
             reconciliationTask = nil
-            scheduleReconciliationBackstop()
+            // Still due means it could not even start: never try again at once.
+            scheduleReconciliationBackstop(minimumDelay: fullScanWait() == 0 ? Self.reconciliationBusyRetryDelay : 0)
         }
     }
 
@@ -3110,6 +3111,9 @@ final class MenuBarManager: NSObject {
         if !succeeded {
             pendingRecentChangePaths.formUnion(taken.paths)
             if let debt = taken.debt { oweFullScan(debt) }
+        } else if fullScanDebt?.onlyPathIDs != nil, let since = taken.debt?.since {
+            // Folders this scan could not read still lack what was owed before.
+            fullScanDebt?.since = min(since, fullScanDebt?.since ?? since)
         }
         updateHasPendingRecentChanges()
         schedulePendingRecentChangeRefresh()
@@ -3224,6 +3228,8 @@ final class MenuBarManager: NSObject {
     /// Runs every minute while the watcher is on, but writes only every five.
     func rememberListCompleteThrough(at now: Date = Date(), isWatching: Bool? = nil) {
         guard isWatching ?? (fileEventsWatcher?.isRunning == true), !noBaseline else { return }
+        // A running scan holds the debt. Quitting before it ends must not lose it.
+        guard !isLoading, !isReconciling else { return }
         let date = fullScanDebt?.since ?? now
         if let saved = Self.listCompleteThrough, saved <= date, date.timeIntervalSince(saved) < 5 * 60 { return }
         Self.listCompleteThrough = date

@@ -59,6 +59,30 @@ final class FooterStatusTests: PrunrTestCase {
         )
     }
 
+    func testAMissingFolderOutranksUnreadableFoldersAndAFailedScanDoesNot() {
+        let updated = now.addingTimeInterval(-120)
+
+        XCTAssertEqual(
+            FooterStatus.resolve(scanProblem: .folderMissing("Movies"), foldersNotReadable: true, updatedAt: updated),
+            .scanProblem(.folderMissing("Movies"))
+        )
+        XCTAssertEqual(
+            FooterStatus.resolve(scanProblem: .scanFailed, foldersNotReadable: true, updatedAt: updated),
+            .foldersNotReadable
+        )
+        XCTAssertEqual(
+            FooterStatus.resolve(scanProblem: .scanFailed, updateAvailable: true, updatedAt: updated),
+            .scanProblem(.scanFailed)
+        )
+        XCTAssertEqual(
+            FooterStatus.resolve(scanText: "Scanning 42%", scanProblem: .scanFailed),
+            .scanning("Scanning 42%", progress: nil)
+        )
+        XCTAssertEqual(FooterStatus.resolve(scanProblem: .scanFailed, groupDay: now), .groupDay(now))
+        XCTAssertEqual(FooterStatus.scanProblem(.folderMissing("Movies")).text(), "Movies not found")
+        XCTAssertEqual(FooterStatus.scanProblem(.scanFailed).text(), "Last full scan failed")
+    }
+
     func testTexts() {
         XCTAssertEqual(FooterStatus.refreshFailed.text(), "Couldn't refresh")
         XCTAssertEqual(FooterStatus.refreshing.text(), "Refreshing…")
