@@ -91,7 +91,7 @@ final class IdleCPUTests: PrunrTestCase {
                     manager.recordFileWatcherChangeBatch(
                         FSEventsWatcher.ChangeBatch(changedPaths: [file], requiresFullRescan: false)
                     )
-                    await manager.performRecentChangeRefresh(allowFullRefresh: false)
+                    await manager.performRecentChangeRefresh()
                 }
 
                 XCTAssertEqual(manager.inventoryReloadCount, inventoryReloadsBefore)

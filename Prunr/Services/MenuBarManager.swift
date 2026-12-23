@@ -146,6 +146,14 @@ final class MenuBarManager: NSObject {
     private static let failedFullScanInitialBackoff: TimeInterval = 60
     private static let failedFullScanMaximumBackoff: TimeInterval = 6 * 60 * 60
     private static let maxPendingRecentChangePaths = 50_000
+    /// Shorter gaps in watching, such as an update's relaunch, need no full scan.
+    private static let watchGapThreshold: TimeInterval = 10 * 60
+    private static let watchGapScanDelay: TimeInterval = 60
+    private static let listCompleteThroughKey = "listCompleteThrough"
+    private static let watchDefaults: UserDefaults = {
+        guard TestHost.isActive else { return .standard }
+        return UserDefaults(suiteName: SettingsStore.testSuiteName) ?? .standard
+    }()
     private static let deferredCleanupDelay: TimeInterval = 5 * 60
     private static let cleanupSkipAfterFullScanWindow: TimeInterval = 30
 
@@ -217,7 +225,7 @@ final class MenuBarManager: NSObject {
     var storageHistory: StorageHistory?
     @ObservationIgnored
     private var changeFeedRefreshTask: Task<Void, Never>?
-    private static let changeFeedDebounce: Duration = .seconds(2)
+    private static let changeFeedInterval: Duration = .seconds(2)
     var reconciliationResult: DiskAccountingResult? = nil // Free-space accounting data
     var isDrilledDown: Bool = false // Tracks if user is in category detail view (ISS-037)
     var selectedInventoryCategory: CategoryInventoryItem? = nil // New inventory-based drill-down selection
@@ -244,7 +252,7 @@ final class MenuBarManager: NSObject {
     }
     @ObservationIgnored
     private var drilldownRefillTask: Task<Void, Never>?
-    private static let drilldownRefillDebounce: Duration = .seconds(2)
+    private static let drilldownRefillInterval: Duration = .seconds(2)
     private var currentInventorySnapshotIDsByPath: [UUID: Int64] = [:]
     /// "Since" anchor for accumulated growth — the baseline snapshot date.
     /// Re-anchors to ~now after Accept/Reset. Nil when no baseline exists.
@@ -652,36 +660,87 @@ final class MenuBarManager: NSObject {
     private(set) var queryPlannerOptimizationTask: Task<Void, Never>?
     private(set) var isInventoryRefreshInProgress = false
     private var pendingRecentChangePaths: Set<URL> = []
-    private var pendingRecentChangeRequiresFullRefresh = false
-    /// A dirty watcher signal survives active scans and full-scan cooldowns.
-    /// It is cleared only after a successful authoritative refresh begins.
-    private(set) var needsAuthoritativeReconciliation = false
-    private(set) var failedScanRetryPathIDs: Set<UUID>?
+
+    /// A full scan the list still needs, because something changed on disk that
+    /// the watcher could not hand over path by path. The whole rule:
+    /// - Owed: `oweFullScan` notes it. Ordinary changes are still applied.
+    /// - Running: every full scan takes the debt and the queued paths when it
+    ///   starts, because it reads both from disk. What arrives later counts anew.
+    /// - Done: nothing is left. Failed or stopped: both are put back.
+    /// `fullScanWait` alone decides when the next full scan may start.
+    struct FullScanDebt: Equatable {
+        var reason: String
+        /// The list is complete up to here; later changes may be missing.
+        var since: Date
+        /// Nobody watched for a while: Prunr was not running, or the folder was
+        /// gone. Such a scan does not wait for the periodic interval.
+        var watcherWasBlind = false
+        /// Set when a scan covered every folder except these.
+        var onlyPathIDs: Set<UUID>?
+
+        func merged(with other: FullScanDebt) -> FullScanDebt {
+            var paths: Set<UUID>?
+            if let mine = onlyPathIDs, let theirs = other.onlyPathIDs {
+                paths = mine.union(theirs)
+            }
+            return FullScanDebt(
+                reason: other.reason,
+                since: min(since, other.since),
+                watcherWasBlind: watcherWasBlind || other.watcherWasBlind,
+                onlyPathIDs: paths
+            )
+        }
+    }
+
+    private(set) var fullScanDebt: FullScanDebt?
+    @ObservationIgnored
+    nonisolated(unsafe) private var owedFullScanTask: Task<Void, Never>?
+    private var owedFullScanAt: Date?
+    var needsAuthoritativeReconciliation: Bool { fullScanDebt != nil }
+    var pendingDirtyReason: String? { fullScanDebt?.reason }
+    var failedScanRetryPathIDs: Set<UUID>? { fullScanDebt?.onlyPathIDs }
+
+    /// Tracked folders that are not on disk right now, and since when.
+    private var missingFolders: [UUID: (name: String, since: Date)] = [:]
+    private var isCheckingMissingFolders = false
+
+    enum FullScanProblem: Equatable {
+        case folderMissing(String)
+        case scanFailed
+    }
+
+    /// Why the list cannot be checked against the disk. One failed scan alone,
+    /// for example around sleep, is retried without telling the user.
+    var fullScanProblem: FullScanProblem? {
+        if noBaseline { return nil }
+        if let name = missingFolders.values.map(\.name).min() { return .folderMissing(name) }
+        return consecutiveFailedFullScans >= 2 ? .scanFailed : nil
+    }
+
     private(set) var lastFullScanCompletedAt: Date?
     private var lastFullScanAttemptAt: Date?
+    private var lastFailedPathRetryAt: Date?
     private(set) var consecutiveFailedFullScans = 0
     private(set) var lastAutomaticScanAt: Date?
     var lastDetectedChangeAt: Date?
     private(set) var lastManualRefreshAt: Date?
 
     /// When the shown data was last brought up to date: a scan, a watcher
-    /// refresh or a manual refresh, whichever came last.
+    /// refresh or a manual refresh, whichever came last. Never later than the
+    /// moment a full scan became owed, because the list may lack changes since.
     var updatedAt: Date? {
-        [lastAutomaticScanAt, lastDetectedChangeAt, lastManualRefreshAt].compactMap { $0 }.max()
+        guard let latest = [lastAutomaticScanAt, lastDetectedChangeAt, lastManualRefreshAt].compactMap({ $0 }).max() else {
+            return nil
+        }
+        return min(latest, fullScanDebt?.since ?? latest)
     }
     private var isUnderDiskPressure = false
     private var lastFileEventAt: Date?
     var hasPendingRecentChanges = false
-    /// Set when a watcher batch was classified as dirty (large/dropped/dir-heavy).
-    /// The view treats this as a soft "changes pending" indicator until the next
-    /// reconciliation pass clears it.
-    private(set) var pendingDirtyReason: String?
     var isProcessingRecentChanges = false
     /// Tracks how many consecutive dirty-root reconciliations have fired without
     /// a clean window between them. Used to back off the delay between refreshes.
     private var dirtyRootConsecutiveCount = 0
-    /// Set while a dirty-root refresh is scheduled but has not yet fired.
-    private var dirtyRefreshScheduled = false
     private(set) var lastScheduledRecentChangeRefreshDelay: TimeInterval?
     private static let reconciliationBusyRetryDelay: TimeInterval = 5 * 60
     /// True only when the user explicitly tapped the "Check Growth" button.
@@ -734,9 +793,6 @@ final class MenuBarManager: NSObject {
     }
 
     // Silent background reconciliation
-    private var lastReconciliationAt: Date?
-    private var lastReconciliationAttemptAt: Date?
-    private var consecutiveFailedReconciliations = 0
     private(set) var isReconciling = false
     private(set) var isScopeChangeInProgress = false
     @ObservationIgnored
@@ -840,14 +896,14 @@ final class MenuBarManager: NSObject {
             fullScanRunning: isLoading || isAutoScanning || isReconciling,
             pendingRecentChanges: hasPendingRecentChanges,
             pendingRecentChangePathCount: pendingRecentChangePaths.count,
-            pendingRecentChangeRequiresFullRefresh: pendingRecentChangeRequiresFullRefresh,
+            pendingRecentChangeRequiresFullRefresh: fullScanDebt != nil,
             pendingDirtyReason: pendingDirtyReason,
             needsAuthoritativeReconciliation: needsAuthoritativeReconciliation,
             isProcessingRecentChanges: isProcessingRecentChanges,
-            dirtyRefreshScheduled: dirtyRefreshScheduled,
+            dirtyRefreshScheduled: owedFullScanTask != nil,
             dirtyRootConsecutiveCount: dirtyRootConsecutiveCount,
             scheduledRecentChangeRefreshDelay: lastScheduledRecentChangeRefreshDelay,
-            scheduledRecentChangeRefreshAt: scheduledRecentChangeRefreshAt,
+            scheduledRecentChangeRefreshAt: scheduledRecentChangeRefreshAt ?? owedFullScanAt,
             lastFileEventAt: lastFileEventAt,
             recentChangeRefreshScheduleCount: recentChangeRefreshScheduleCount,
             recentChangeRefreshExecutionCount: recentChangeRefreshExecutionCount,
@@ -1094,7 +1150,7 @@ final class MenuBarManager: NSObject {
 
     /// Public method to reset baseline (called by View)
     func performReset() async {
-        defer { isScopeChangeInProgress = false }
+        defer { endScopeChange() }
         guard await quiesceScansForScopeChange() else {
             Self.logger.error("Baseline reset skipped: scans did not stop in time")
             return
@@ -1121,7 +1177,7 @@ final class MenuBarManager: NSObject {
     /// Applies scope changes that require deleting existing snapshots, then refreshes
     /// all visible menu-bar state so the popover reflects the new scope immediately.
     func applyScopeChanges() async throws {
-        defer { isScopeChangeInProgress = false }
+        defer { endScopeChange() }
         guard await quiesceScansForScopeChange() else {
             throw ScopeChangeError.scansDidNotStop
         }
@@ -1144,7 +1200,7 @@ final class MenuBarManager: NSObject {
     @discardableResult
     func quiesceScansForScopeChange(timeout: Duration = MenuBarManager.scanQuiesceTimeout) async -> Bool {
         isScopeChangeInProgress = true
-        recentChangeTask?.cancel()
+        cancelScheduledRefreshes()
         reconciliationTask?.cancel()
         await ScanService.shared.cancelScan()
         let deadline = ContinuousClock.now.advanced(by: timeout)
@@ -1159,13 +1215,19 @@ final class MenuBarManager: NSObject {
         return true
     }
 
+    /// Picks waiting work up again when the scope change did not go through.
+    private func endScopeChange() {
+        isScopeChangeInProgress = false
+        schedulePendingRecentChangeRefresh()
+    }
+
     private func refreshAfterBaselineReset() async {
         clearInventoryState()
         errorMessage = nil
-        hasPendingRecentChanges = false
         pendingRecentChangePaths.removeAll()
-        pendingRecentChangeRequiresFullRefresh = false
-        failedScanRetryPathIDs = nil
+        fullScanDebt = nil
+        missingFolders = [:]
+        updateHasPendingRecentChanges()
         lastDetectedChangeAt = nil
         lastManualRefreshAt = nil
         lastAutomaticScanAt = nil
@@ -1215,7 +1277,11 @@ final class MenuBarManager: NSObject {
         // `effectiveTrackedPaths` already deduplicates nested paths, so all paths in
         // `trackedPaths` are independent (no path is a subpath of another). Each gets
         // its own snapshot, so there are no DB write conflicts — safe to scan in parallel.
-        recordFullScanAttempt()
+        if isFailedPathRetry {
+            lastFailedPathRetryAt = Date()
+        } else {
+            recordFullScanAttempt()
+        }
         let skipLog = ScanSkipLog()
 
         do {
@@ -1285,12 +1351,7 @@ final class MenuBarManager: NSObject {
                     throw firstFailure
                 }
                 if firstFailure != nil {
-                    if !pendingRecentChangeRequiresFullRefresh {
-                        failedScanRetryPathIDs = failedPathIDs
-                    }
-                    needsAuthoritativeReconciliation = true
-                    pendingRecentChangeRequiresFullRefresh = true
-                    hasPendingRecentChanges = true
+                    oweFullScan(FullScanDebt(reason: "folder-scan-failed", since: Date(), onlyPathIDs: failedPathIDs))
                 }
                 snapshotsByPath = snapshots
             }
@@ -1347,15 +1408,7 @@ final class MenuBarManager: NSObject {
         runtimeBlockedLocations = []
         filesScanned = 0
         isAnalyzingChanges = false
-        if !isProcessingRecentChanges {
-            recentChangeTask?.cancel()
-            recentChangeTask = nil
-            scheduledRecentChangeRefreshAt = nil
-        }
-        pendingRecentChangePaths.removeAll()
-        pendingRecentChangeRequiresFullRefresh = false
-        failedScanRetryPathIDs = nil
-        hasPendingRecentChanges = false
+        let takenWork = beginFullScan()
         scanProgress = "Scanning \(trackedPath.displayName)..."
         scanCurrentPath = trackedPath.url.path
         scanCurrentPathDisplay = "."
@@ -1365,7 +1418,9 @@ final class MenuBarManager: NSObject {
         scanEstimatedTotalFiles = 0
         hasReliableScanProgressEstimate = false
         partialScanCategoryTotalsByPathID = [:] // Reset live-fill data for this scan session
-        shouldApplyPartialScanInventory = !isAutomatic || !hasDisplayableInventory
+        // A background scan after launch can start before the panel loaded its
+        // sizes; the saved ones are better than a half-counted total.
+        shouldApplyPartialScanInventory = !isAutomatic || (noBaseline && !hasDisplayableInventory)
 
         // Record scan start time for minimum display duration
         let startTime = Date()
@@ -1443,7 +1498,6 @@ final class MenuBarManager: NSObject {
 
             // Refresh storage space after scan (ISS-042)
             updateFreeSpace()
-            hasPendingRecentChanges = pendingRecentChangeRequiresFullRefresh || !pendingRecentChangePaths.isEmpty
         } catch {
             if let baselineError = error as? BaselineService.BaselineError,
                case .insufficientSnapshots = baselineError {
@@ -1526,8 +1580,8 @@ final class MenuBarManager: NSObject {
             scheduleReconciliationBackstop()
         }
 
-        // Flush any FSEvents that arrived during the scan
-        schedulePendingRecentChangeRefresh()
+        // Also flushes any FSEvents that arrived during the scan
+        endFullScan(takenWork, succeeded: completedSuccessfully)
         return completedSuccessfully
     }
 
@@ -1550,6 +1604,7 @@ final class MenuBarManager: NSObject {
     }
 
     func refreshPresentationOnOpen() async {
+        await updateMissingFolders()
         guard presentationStale, !isInventoryRefreshInProgress else {
             await refreshChangeFeed()
             return
@@ -1615,18 +1670,6 @@ final class MenuBarManager: NSObject {
         updateMonitoredPathName()
     }
 
-    func refreshVisibleInventory() async {
-        guard !isLoading, !isAutoScanning else { return }
-        guard !isInventoryRefreshInProgress else { return }
-        // Cancel any in-progress reconciliation — manual scan takes priority
-        reconciliationTask?.cancel()
-        reconciliationTask = nil
-        isReconciling = false
-        await loadInventory(isAutomatic: true)
-        lastReconciliationAt = Date()
-        scheduleReconciliationBackstop()
-    }
-
     /// Accepts current growth by resetting baselines to the current working set sizes.
     /// Optimistic: clears visible growth indicators instantly, then commits to DB.
     func acceptGrowth() async {
@@ -1681,9 +1724,19 @@ final class MenuBarManager: NSObject {
         // Cancel any pending debounced refresh so we can run immediately
         recentChangeTask?.cancel()
         recentChangeTask = nil
+        scheduledRecentChangeRefreshAt = nil
         configureFileWatcherIfNeeded()
-        await performRecentChangeRefresh(allowFullRefresh: false)
-        lastManualRefreshAt = Date()
+        await updateMissingFolders()
+        let appliedEverything = await performRecentChangeRefresh()
+        if appliedEverything, missingFolders.isEmpty {
+            lastManualRefreshAt = Date()
+        }
+    }
+
+    /// The footer's Retry after failed full scans.
+    func retryFullScan() async {
+        guard missingFolders.isEmpty, !isReconciling else { return }
+        await loadInventory(isAutomatic: true)
     }
 
     /// Silently reconciles the working set against a fresh full scan.
@@ -1730,13 +1783,12 @@ final class MenuBarManager: NSObject {
             isAnalyzingChanges = false
         }
 
-        recordReconciliationAttempt()
+        let takenWork = beginFullScan()
         do {
             _ = try await createBaselines(for: enabledPaths, priority: .background, progressCallback: progressCallback)
+            endFullScan(takenWork, succeeded: true)
         } catch {
-            if !isScanCancellation(error) {
-                recordReconciliationFailure()
-            }
+            endFullScan(takenWork, succeeded: false)
             if let scanError = error as? ScanError, case .permissionDenied(let path) = scanError {
                 let label = URL(fileURLWithPath: path).lastPathComponent
                 runtimeBlockedLocations = [label.isEmpty ? path : label]
@@ -1747,8 +1799,10 @@ final class MenuBarManager: NSObject {
             return
         }
 
-        guard !Task.isCancelled else { return }
-        recordReconciliationSuccess()
+        guard !Task.isCancelled else {
+            presentationStale = true
+            return
+        }
         scanProgress = "Analyzing inventory..."
         scanCurrentPath = ""
         scanCurrentPathDisplay = ""
@@ -1768,13 +1822,15 @@ final class MenuBarManager: NSObject {
             scheduleReconciliationBackstop(minimumDelay: Self.reconciliationBusyRetryDelay)
             return
         }
-        if reconciliationBackstopDelay() > 0 {
+        guard fullScanWait() == 0 else {
+            scheduleReconciliationBackstop()
             return
         }
 
         guard reconciliationTask == nil else { return }
         reconciliationTask = Task { @MainActor in
             await performSilentReconciliation()
+            reconciliationTask = nil
             scheduleReconciliationBackstop()
         }
     }
@@ -1788,35 +1844,17 @@ final class MenuBarManager: NSObject {
         guard isPermissionConfirmedForProtectedTraversal else { return }
         guard !noBaseline else { return }
 
-        let delay = max(minimumDelay, reconciliationBackstopDelay())
+        let delay = max(minimumDelay, fullScanWait())
 
-        reconciliationBackstopTask = Task { @MainActor in
-            defer { reconciliationBackstopTask = nil }
+        reconciliationBackstopTask = Task { @MainActor [weak self] in
             if delay > 0 {
                 try? await Task.sleep(for: .milliseconds(Int(delay * 1000)))
             }
-            guard !Task.isCancelled else { return }
-            startSilentReconciliationIfStale()
+            guard !Task.isCancelled, let self else { return }
+            // Cleared first: the call below may schedule the next timer.
+            self.reconciliationBackstopTask = nil
+            self.startSilentReconciliationIfStale()
         }
-    }
-
-    private func reconciliationBackstopDelay(at now: Date = Date()) -> TimeInterval {
-        let referenceDate: Date?
-        let interval: TimeInterval
-
-        if consecutiveFailedFullScans > 0 {
-            referenceDate = lastFullScanAttemptAt
-            interval = failedScanBackoff(for: consecutiveFailedFullScans)
-        } else if consecutiveFailedReconciliations > 0 {
-            referenceDate = lastReconciliationAttemptAt
-            interval = failedScanBackoff(for: consecutiveFailedReconciliations)
-        } else {
-            referenceDate = lastReconciliationAttemptAt ?? lastReconciliationAt ?? lastAutomaticScanAt
-            interval = SettingsStore.shared.automaticFullScanInterval
-        }
-
-        guard let referenceDate else { return 0 }
-        return max(0, interval - now.timeIntervalSince(referenceDate))
     }
 
     private func reconcileDrillDownSelection() {
@@ -2065,13 +2103,14 @@ final class MenuBarManager: NSObject {
     }
 
     /// After watcher deltas, refills groups whose stored top files got
-    /// shorter, debounced so a burst of batches costs one pass.
+    /// shorter. Batches join a waiting pass, so steady writing cannot postpone it.
     private func scheduleDrilldownRefill() {
-        drilldownRefillTask?.cancel()
-        let trackedPathIds = enabledTrackedPathIDs()
+        guard drilldownRefillTask == nil else { return }
         drilldownRefillTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.drilldownRefillDebounce)
-            guard !Task.isCancelled else { return }
+            try? await Task.sleep(for: Self.drilldownRefillInterval)
+            guard let self else { return }
+            self.drilldownRefillTask = nil
+            let trackedPathIds = self.enabledTrackedPathIDs()
             let refilled = await Task.detached(priority: .utility) { () -> Int in
                 var refilled = 0
                 for trackedPathId in trackedPathIds {
@@ -2079,8 +2118,8 @@ final class MenuBarManager: NSObject {
                 }
                 return refilled
             }.value
-            guard refilled > 0, !Task.isCancelled else { return }
-            await self?.reloadDrilldownStore()
+            guard refilled > 0 else { return }
+            await self.reloadDrilldownStore()
         }
     }
 
@@ -2258,6 +2297,8 @@ final class MenuBarManager: NSObject {
         let accessReport = await PermissionsService.shared.evaluateScanScopeAccessAsync(scanRootURLs: scanRoots)
         isPermissionConfirmedForProtectedTraversal = accessReport.isGranted
         await checkBaseline(trackedPathsOverride: trackedPaths)
+        await updateMissingFolders()
+        oweFullScanAfterWatchGap()
         rebuildDrilldownIndexIfNeeded()
         scheduleReconciliationBackstop()
     }
@@ -2330,14 +2371,16 @@ final class MenuBarManager: NSObject {
         scheduleChangeFeedRefresh()
     }
 
-    /// Recomputes the change list after journal writes, debounced so a burst
-    /// of watcher refreshes costs one read.
+    /// Recomputes the change list after journal writes, at most once per
+    /// interval. Writes join a waiting read, so steady writing cannot postpone it;
+    /// a write during the read schedules the next one.
     func scheduleChangeFeedRefresh() {
-        changeFeedRefreshTask?.cancel()
+        guard changeFeedRefreshTask == nil else { return }
         changeFeedRefreshTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.changeFeedDebounce)
-            guard !Task.isCancelled else { return }
-            await self?.refreshChangeFeed()
+            try? await Task.sleep(for: Self.changeFeedInterval)
+            guard let self else { return }
+            self.changeFeedRefreshTask = nil
+            await self.refreshChangeFeed()
         }
     }
 
@@ -2718,6 +2761,8 @@ final class MenuBarManager: NSObject {
             Task { @MainActor in
                 self?.updateFreeSpace()
                 self?.configureFileWatcherIfNeeded()
+                self?.rememberListCompleteThrough()
+                await self?.updateMissingFolders()
             }
         }
     }
@@ -3009,91 +3054,232 @@ final class MenuBarManager: NSObject {
     @MainActor
     func recordFileWatcherChangeBatch(_ changeBatch: FSEventsWatcher.ChangeBatch) {
         let fullScanIsRunning = isLoading || isAutoScanning || isReconciling
-
-        if fullScanIsRunning,
-           changeBatch.requiresFullRescan || changeBatch.dirtyReason != nil {
+        let isDirty = changeBatch.requiresFullRescan || changeBatch.dirtyReason != nil
+        if isDirty {
+            let reason = changeBatch.dirtyReason ?? "stream-rescan-required"
             Logger.fsEvents.notice(
-                "Ignoring dirty FSEvents batch during full scan: reason=\(changeBatch.dirtyReason ?? "stream-rescan-required", privacy: .public) raw=\(changeBatch.rawEventCount)"
+                "Full scan owed: reason=\(reason, privacy: .public) raw=\(changeBatch.rawEventCount) scanRunning=\(fullScanIsRunning)"
             )
-            markDirty(
-                reason: changeBatch.dirtyReason ?? "stream-rescan-required",
-                rawEventCount: changeBatch.rawEventCount
-            )
-            return
+            oweFullScan(FullScanDebt(reason: reason, since: Date()))
         }
 
-        if changeBatch.requiresFullRescan {
-            markDirty(reason: "stream-rescan-required")
-        }
-
-        var filteredPathCount = 0
-        if let dirtyReason = changeBatch.dirtyReason {
-            markDirty(reason: dirtyReason, rawEventCount: changeBatch.rawEventCount)
-        } else {
-            let filteredPaths = filteredRecentChangePaths(from: changeBatch.changedPaths)
-            filteredPathCount = filteredPaths.count
-            if !filteredPaths.isEmpty {
-                lastFileEventAt = Date()
-                enqueuePendingRecentChangePaths(filteredPaths, source: "watcher")
-            }
+        let filteredPaths = filteredRecentChangePaths(from: changeBatch.changedPaths)
+        if !filteredPaths.isEmpty {
+            lastFileEventAt = Date()
+            enqueuePendingRecentChangePaths(filteredPaths, source: "watcher")
         }
 
         perfMeter.recordBatch(
             rawEvents: changeBatch.rawEventCount,
-            filteredPaths: filteredPathCount,
-            dirty: changeBatch.requiresFullRescan || changeBatch.dirtyReason != nil
+            filteredPaths: filteredPaths.count,
+            dirty: isDirty
         )
 
-        guard pendingRecentChangeRequiresFullRefresh || !pendingRecentChangePaths.isEmpty else {
-            return
-        }
-
-        hasPendingRecentChanges = true
-
-        guard !fullScanIsRunning else { return }
+        guard hasPendingRecentChanges, !fullScanIsRunning else { return }
         schedulePendingRecentChangeRefresh()
     }
 
-    /// Initial delay before the first dirty-root reconciliation pass.
+    // MARK: - Owed Full Scan
+
+    /// Initial delay before an owed full scan, so a burst can settle.
     private static let dirtyRootInitialDelay: TimeInterval = 15
-    /// Hard upper bound for dirty-root backoff. Reconciliation should still happen
-    /// at least this often when the watcher reports continuous noise.
+    /// Upper bound for the delay that doubles while scans keep leaving a debt.
     private static let dirtyRootMaxDelay: TimeInterval = 30 * 60
 
-    @MainActor
-    private func markDirty(reason: String, rawEventCount: Int = 0) {
-        needsAuthoritativeReconciliation = true
-        pendingRecentChangeRequiresFullRefresh = true
-        failedScanRetryPathIDs = nil
-        pendingDirtyReason = reason
-        hasPendingRecentChanges = true
-        Logger.fsEvents.notice(
-            "Marking tracked root dirty: reason=\(reason, privacy: .public) raw=\(rawEventCount)"
-        )
+    private func oweFullScan(_ debt: FullScanDebt) {
+        fullScanDebt = fullScanDebt?.merged(with: debt) ?? debt
+        updateHasPendingRecentChanges()
     }
 
-    @MainActor
-    private func scheduleDirtyRootRefresh() {
-        guard !dirtyRefreshScheduled else { return }
-        let backoff = min(
+    private func updateHasPendingRecentChanges() {
+        let pending = fullScanDebt != nil || !pendingRecentChangePaths.isEmpty
+        if hasPendingRecentChanges != pending { hasPendingRecentChanges = pending }
+    }
+
+    /// A full scan reads everything from disk, so it takes over what is owed and queued.
+    private func beginFullScan() -> (debt: FullScanDebt?, paths: Set<URL>) {
+        cancelScheduledRefreshes()
+        let taken = (debt: fullScanDebt, paths: pendingRecentChangePaths)
+        fullScanDebt = nil
+        pendingRecentChangePaths.removeAll()
+        updateHasPendingRecentChanges()
+        return taken
+    }
+
+    private func endFullScan(_ taken: (debt: FullScanDebt?, paths: Set<URL>), succeeded: Bool) {
+        if !succeeded {
+            pendingRecentChangePaths.formUnion(taken.paths)
+            if let debt = taken.debt { oweFullScan(debt) }
+        }
+        updateHasPendingRecentChanges()
+        schedulePendingRecentChangeRefresh()
+    }
+
+    private func cancelScheduledRefreshes() {
+        recentChangeTask?.cancel()
+        recentChangeTask = nil
+        scheduledRecentChangeRefreshAt = nil
+        cancelOwedFullScan()
+    }
+
+    private func cancelOwedFullScan() {
+        owedFullScanTask?.cancel()
+        owedFullScanTask = nil
+        owedFullScanAt = nil
+    }
+
+    /// Seconds until the next full scan may start, counted from the last attempt:
+    /// a growing backoff after failures, a short pause when nobody watched for a
+    /// while, and otherwise the periodic interval, for a burst as well.
+    private func fullScanWait(at now: Date = Date(), for debt: FullScanDebt? = nil) -> TimeInterval {
+        guard var reference = lastFullScanAttemptAt ?? lastFullScanCompletedAt else { return 0 }
+        if debt?.onlyPathIDs != nil, let lastFailedPathRetryAt {
+            reference = max(reference, lastFailedPathRetryAt)
+        }
+
+        let pause: TimeInterval
+        if consecutiveFailedFullScans > 0 {
+            pause = failedScanBackoff(for: consecutiveFailedFullScans)
+        } else if debt?.watcherWasBlind == true, isPermissionConfirmedForProtectedTraversal {
+            pause = Self.requiresFullRescanCooldown
+        } else {
+            pause = max(Self.requiresFullRescanCooldown, SettingsStore.shared.automaticFullScanInterval)
+        }
+        let remaining = pause - now.timeIntervalSince(reference)
+        return remaining > 0 ? max(1, remaining) : 0
+    }
+
+    func isWithinFullRescanCooldown(at now: Date = Date()) -> Bool {
+        fullScanWait(at: now, for: fullScanDebt) > 0
+    }
+
+    /// Keeps a waiting timer unless the new one is due earlier, so repeated
+    /// bursts cannot push the scan back.
+    private func scheduleOwedFullScan() {
+        guard let debt = fullScanDebt else { return }
+        let settleDelay = min(
             Self.dirtyRootInitialDelay * pow(2, Double(dirtyRootConsecutiveCount)),
             Self.dirtyRootMaxDelay
         )
-        dirtyRefreshScheduled = true
-        Logger.fsEvents.notice("Scheduling dirty-root refresh in \(Int(backoff))s (consecutive=\(self.dirtyRootConsecutiveCount))")
-        scheduleRecentChangeRefreshTask(after: backoff)
+        let delay = max(settleDelay, debt.watcherWasBlind ? Self.watchGapScanDelay : 0, fullScanWait(for: debt))
+        let fireDate = Date().addingTimeInterval(delay)
+        if let owedFullScanAt, owedFullScanAt <= fireDate.addingTimeInterval(1) { return }
+
+        if owedFullScanTask != nil { recentChangeRefreshRescheduleCount += 1 }
+        cancelOwedFullScan()
+        owedFullScanAt = fireDate
+        recentChangeRefreshScheduleCount += 1
+        lastScheduledRecentChangeRefreshDelay = delay
+        Logger.fsEvents.notice("Owed full scan in \(Int(delay))s: reason=\(debt.reason, privacy: .public)")
+        owedFullScanTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(Int(delay * 1000)))
+            guard !Task.isCancelled, let self else { return }
+            self.owedFullScanTask = nil
+            self.owedFullScanAt = nil
+            await self.performOwedFullScan()
+        }
+    }
+
+    func performOwedFullScan() async {
+        guard let debt = fullScanDebt else { return }
+        guard !isBusyWithInventory, !isProcessingRecentChanges, fullScanWait(for: debt) == 0 else {
+            scheduleOwedFullScan()
+            return
+        }
+        let enabledPaths = effectiveTrackedPaths(from: SettingsStore.shared.enabledTrackedPaths)
+        guard !enabledPaths.isEmpty else {
+            pendingRecentChangePaths.removeAll()
+            fullScanDebt = nil
+            updateHasPendingRecentChanges()
+            return
+        }
+
+        if let failedPathIDs = debt.onlyPathIDs {
+            _ = await retryFailedScanPaths(failedPathIDs, in: enabledPaths)
+        } else {
+            await loadInventory(isAutomatic: true)
+        }
+        notifyDirtyRefreshCycleCompleted(stillDirty: fullScanDebt != nil)
     }
 
     @MainActor
     func notifyDirtyRefreshCycleCompleted(stillDirty: Bool) {
-        dirtyRefreshScheduled = false
+        cancelOwedFullScan()
         if stillDirty {
             dirtyRootConsecutiveCount += 1
-            scheduleDirtyRootRefresh()
+            scheduleOwedFullScan()
         } else {
             dirtyRootConsecutiveCount = 0
-            pendingDirtyReason = nil
         }
+    }
+
+    // MARK: - Watch Gaps
+
+    /// The last moment up to which the saved list was complete, kept across launches.
+    static var listCompleteThrough: Date? {
+        get { watchDefaults.object(forKey: listCompleteThroughKey) as? Date }
+        set { watchDefaults.set(newValue, forKey: listCompleteThroughKey) }
+    }
+
+    /// Runs every minute while the watcher is on, but writes only every five.
+    func rememberListCompleteThrough(at now: Date = Date(), isWatching: Bool? = nil) {
+        guard isWatching ?? (fileEventsWatcher?.isRunning == true), !noBaseline else { return }
+        let date = fullScanDebt?.since ?? now
+        if let saved = Self.listCompleteThrough, saved <= date, date.timeIntervalSince(saved) < 5 * 60 { return }
+        Self.listCompleteThrough = date
+    }
+
+    /// Changes made while Prunr was not running never reach the watcher.
+    private func oweFullScanAfterWatchGap() {
+        guard !noBaseline, let lastScan = lastFullScanCompletedAt else { return }
+        let completeThrough = max(Self.listCompleteThrough ?? lastScan, lastScan)
+        guard Date().timeIntervalSince(completeThrough) > Self.watchGapThreshold else { return }
+        oweFullScan(FullScanDebt(reason: "watch-gap", since: completeThrough, watcherWasBlind: true))
+        scheduleOwedFullScan()
+    }
+
+    /// Notices tracked folders that went away (an unplugged drive, a renamed
+    /// folder) or came back. Nobody watched them in between.
+    func updateMissingFolders() async {
+        guard !isCheckingMissingFolders else { return }
+        isCheckingMissingFolders = true
+        defer { isCheckingMissingFolders = false }
+
+        let trackedPaths = effectiveTrackedPaths(from: SettingsStore.shared.enabledTrackedPaths)
+        let roots = trackedPaths.map { (id: $0.id, path: $0.url.path) }
+        let goneIDs = await Task.detached(priority: .utility) {
+            Set(roots.filter { RecentChangeService.pathState(at: $0.path) == .gone }.map(\.id))
+        }.value
+
+        let previous = missingFolders
+        var current: [UUID: (name: String, since: Date)] = [:]
+        for trackedPath in trackedPaths where goneIDs.contains(trackedPath.id) {
+            current[trackedPath.id] = previous[trackedPath.id] ?? (name: folderName(from: trackedPath.url), since: Date())
+        }
+        guard Set(current.keys) != Set(previous.keys) else { return }
+        missingFolders = current
+        guard !noBaseline else { return }
+
+        let returnedIDs = trackedPaths.map(\.id).filter { previous[$0] != nil && current[$0] == nil }
+        for (id, folder) in current.merging(previous, uniquingKeysWith: { now, _ in now }) {
+            guard previous[id] == nil || returnedIDs.contains(id) else { continue }
+            oweFullScan(FullScanDebt(
+                reason: current[id] == nil ? "folder-returned" : "folder-missing",
+                since: folder.since,
+                watcherWasBlind: true,
+                onlyPathIDs: trackedPaths.count > 1 ? [id] : nil
+            ))
+        }
+        if !returnedIDs.isEmpty {
+            // Attempts while the folder was gone must not delay the one that can work.
+            consecutiveFailedFullScans = 0
+            lastFullScanAttemptAt = lastFullScanCompletedAt
+            lastFailedPathRetryAt = nil
+            watchedPaths = []
+            configureFileWatcherIfNeeded()
+        }
+        guard !isLoading, !isAutoScanning, !isReconciling else { return }
+        scheduleOwedFullScan()
     }
 
     private func watcherURLs(for trackedPaths: [TrackedPath]) -> [URL] {
@@ -3130,27 +3316,10 @@ final class MenuBarManager: NSObject {
         await configureFileWatcher(with: urls)
     }
 
-    private func scheduleRecentChangeRefresh(_ changedPaths: Set<URL>) {
-        guard !changedPaths.isEmpty else { return }
-        guard !SettingsStore.shared.enabledTrackedPaths.isEmpty else { return }
-
-        let filteredPaths = filteredRecentChangePaths(from: changedPaths)
-        guard !filteredPaths.isEmpty else { return }
-
-        lastFileEventAt = Date()
-        enqueuePendingRecentChangePaths(filteredPaths, source: "scheduler")
-        guard pendingRecentChangeRequiresFullRefresh || !pendingRecentChangePaths.isEmpty else {
-            return
-        }
-
-        hasPendingRecentChanges = true
-        schedulePendingRecentChangeRefresh()
-    }
-
     func retryFailedScanPaths(_ failedPathIDs: Set<UUID>, in enabledPaths: [TrackedPath]) async -> Bool {
         let retryPaths = enabledPaths.filter { failedPathIDs.contains($0.id) }
         guard !retryPaths.isEmpty else {
-            failedScanRetryPathIDs = nil
+            settleFailedPathDebt()
             return true
         }
         guard beginInventoryRefresh() else { return false }
@@ -3165,7 +3334,7 @@ final class MenuBarManager: NSObject {
         endInventoryRefresh()
 
         if snapshots.count == retryPaths.count {
-            failedScanRetryPathIDs = nil
+            settleFailedPathDebt()
         }
         if isPopoverShown {
             await loadInventoryFromLatestSnapshot(refreshedAt: Date())
@@ -3175,66 +3344,37 @@ final class MenuBarManager: NSObject {
         return true
     }
 
-    func performRecentChangeRefresh(allowFullRefresh: Bool = true) async {
-        guard pendingRecentChangeRequiresFullRefresh || !pendingRecentChangePaths.isEmpty else {
-            hasPendingRecentChanges = false
-            return
-        }
-        guard !isScopeChangeInProgress, !isLoading, !isInventoryRefreshInProgress, !isAutoScanning, !isReconciling else {
-            // The dirty-refresh task has already fired, so allow the pending work to
-            // schedule a later retry once the full scan/reconciliation releases the DB.
-            if pendingRecentChangeRequiresFullRefresh {
-                dirtyRefreshScheduled = false
-            }
+    /// Clears a debt for single folders. One for everything that arrived meanwhile stays.
+    private func settleFailedPathDebt() {
+        guard fullScanDebt?.onlyPathIDs != nil else { return }
+        fullScanDebt = nil
+        updateHasPendingRecentChanges()
+    }
+
+    private var isBusyWithInventory: Bool {
+        isScopeChangeInProgress || isLoading || isInventoryRefreshInProgress || isAutoScanning || isReconciling
+    }
+
+    /// Applies the queued paths, whether or not a full scan is owed. Returns
+    /// false when they have to wait.
+    @discardableResult
+    func performRecentChangeRefresh() async -> Bool {
+        guard !pendingRecentChangePaths.isEmpty else {
+            updateHasPendingRecentChanges()
             schedulePendingRecentChangeRefresh()
-            return
+            return true
+        }
+        guard !isBusyWithInventory, !isProcessingRecentChanges else {
+            schedulePendingRecentChangeRefresh()
+            return false
         }
 
         let enabledPaths = effectiveTrackedPaths(from: SettingsStore.shared.enabledTrackedPaths)
         guard !enabledPaths.isEmpty else {
             pendingRecentChangePaths.removeAll()
-            pendingRecentChangeRequiresFullRefresh = false
-            failedScanRetryPathIDs = nil
-            hasPendingRecentChanges = false
-            return
-        }
-
-        if pendingRecentChangeRequiresFullRefresh {
-            guard allowFullRefresh else {
-                hasPendingRecentChanges = true
-                scheduleDirtyRootRefresh()
-                return
-            }
-            if isWithinFullRescanCooldown() {
-                retainPendingFullRefreshDuringCooldown(reason: pendingDirtyReason ?? "dirty-root")
-                return
-            }
-
-            pendingRecentChangeRequiresFullRefresh = false
-            pendingRecentChangePaths.removeAll()
-            needsAuthoritativeReconciliation = false
-            isProcessingRecentChanges = true
-            defer {
-                isProcessingRecentChanges = false
-                hasPendingRecentChanges = pendingRecentChangeRequiresFullRefresh || !pendingRecentChangePaths.isEmpty
-                // Backoff bookkeeping: if more events arrived during the cycle,
-                // schedule the next pass with a longer delay. Otherwise reset.
-                notifyDirtyRefreshCycleCompleted(stillDirty: hasPendingRecentChanges)
-            }
-
-            lastDetectedChangeAt = Date()
-            let succeeded: Bool
-            if let retryPathIDs = failedScanRetryPathIDs {
-                succeeded = await retryFailedScanPaths(retryPathIDs, in: enabledPaths)
-            } else {
-                succeeded = await loadInventory(isAutomatic: true)
-            }
-            if !succeeded {
-                needsAuthoritativeReconciliation = true
-                pendingRecentChangeRequiresFullRefresh = true
-                hasPendingRecentChanges = true
-            }
-            return
+            fullScanDebt = nil
+            updateHasPendingRecentChanges()
+            return true
         }
 
         let changedPaths = pendingRecentChangePaths
@@ -3242,11 +3382,10 @@ final class MenuBarManager: NSObject {
         isProcessingRecentChanges = true
         defer {
             isProcessingRecentChanges = false
-            hasPendingRecentChanges = pendingRecentChangeRequiresFullRefresh || !pendingRecentChangePaths.isEmpty
-            if hasPendingRecentChanges {
-                schedulePendingRecentChangeRefresh()
-            }
+            updateHasPendingRecentChanges()
+            schedulePendingRecentChangeRefresh()
         }
+        await updateMissingFolders()
 
         // Route each changed path to the tracked path it falls under
         var pathsByTrackedPath: [UUID: (trackedPath: TrackedPath, urls: Set<URL>)] = [:]
@@ -3265,7 +3404,8 @@ final class MenuBarManager: NSObject {
                     }
                 }
             }
-            if let match = bestMatch {
+            // Everything in a missing folder looks deleted. The owed scan sorts it out.
+            if let match = bestMatch, missingFolders[match.id] == nil {
                 pathsByTrackedPath[match.id, default: (trackedPath: match, urls: [])].urls.insert(url)
             }
         }
@@ -3274,7 +3414,6 @@ final class MenuBarManager: NSObject {
 
         var allDeltas: [DatabaseManager.JournalDeltaKey: Int64] = [:]
         var hadUpdate = false
-        var requiresFullRefresh = false
 
         await Perf.measure("incremental-refresh", detail: "paths=\(changedPaths.count) roots=\(pathsByTrackedPath.count)") {
             for (_, entry) in pathsByTrackedPath {
@@ -3286,30 +3425,12 @@ final class MenuBarManager: NSObject {
                         allDeltas[key, default: 0] += delta
                     }
                 case .needsFullScan:
-                    hadUpdate = true
-                    requiresFullRefresh = true
+                    perfMeter.recordFullScanEscalation()
+                    oweFullScan(FullScanDebt(reason: "incremental-refresh-escalation", since: Date()))
                 case .noChanges:
                     break
                 }
             }
-        }
-
-        if requiresFullRefresh {
-            perfMeter.recordFullScanEscalation()
-            lastDetectedChangeAt = Date()
-            failedScanRetryPathIDs = nil
-            guard allowFullRefresh else {
-                pendingRecentChangeRequiresFullRefresh = true
-                hasPendingRecentChanges = true
-                scheduleDirtyRootRefresh()
-                return
-            }
-            if isWithinFullRescanCooldown() {
-                retainPendingFullRefreshDuringCooldown(reason: "incremental-refresh-escalation")
-                return
-            }
-            await loadInventory(isAutomatic: true)
-            return
         }
 
         if hadUpdate {
@@ -3323,8 +3444,7 @@ final class MenuBarManager: NSObject {
                 presentationStale = true
             }
         }
-
-        hasPendingRecentChanges = pendingRecentChangeRequiresFullRefresh || !pendingRecentChangePaths.isEmpty
+        return true
     }
 
     /// Creates or accumulates a growth story for incremental deltas.
@@ -3364,33 +3484,13 @@ final class MenuBarManager: NSObject {
     }
 
     private func schedulePendingRecentChangeRefresh() {
-        guard pendingRecentChangeRequiresFullRefresh || !pendingRecentChangePaths.isEmpty else {
-            return
-        }
-        guard !isProcessingRecentChanges else { return }
+        scheduleOwedFullScan()
+        guard !pendingRecentChangePaths.isEmpty, !isProcessingRecentChanges else { return }
+        // A busy filesystem must not prevent a refresh forever: new batches join
+        // the already-scheduled pass.
+        guard recentChangeTask == nil else { return }
 
-        if pendingRecentChangeRequiresFullRefresh {
-            scheduleDirtyRootRefresh()
-        } else {
-            // A busy filesystem must not prevent a refresh forever. New normal
-            // batches join the already-scheduled pass; dirty/cooldown paths are
-            // the only callers allowed to deliberately replace its deadline.
-            scheduleRecentChangeRefreshTask(
-                after: currentRecentChangeDebounce,
-                replacingExisting: false
-            )
-        }
-    }
-
-    private func scheduleRecentChangeRefreshTask(
-        after delay: TimeInterval,
-        replacingExisting: Bool = true
-    ) {
-        guard replacingExisting || recentChangeTask == nil else { return }
-        if recentChangeTask != nil {
-            recentChangeRefreshRescheduleCount += 1
-            recentChangeTask?.cancel()
-        }
+        let delay = currentRecentChangeDebounce
         recentChangeTaskGeneration += 1
         let generation = recentChangeTaskGeneration
         recentChangeRefreshScheduleCount += 1
@@ -3472,19 +3572,6 @@ final class MenuBarManager: NSObject {
         }
     }
 
-    private func recordReconciliationAttempt(at date: Date = Date()) {
-        lastReconciliationAttemptAt = date
-    }
-
-    private func recordReconciliationSuccess(at date: Date = Date()) {
-        lastReconciliationAt = date
-        consecutiveFailedReconciliations = 0
-    }
-
-    private func recordReconciliationFailure() {
-        consecutiveFailedReconciliations += 1
-    }
-
     func failedScanBackoff(for consecutiveFailures: Int) -> TimeInterval {
         guard consecutiveFailures > 0 else { return 0 }
         return min(
@@ -3500,100 +3587,20 @@ final class MenuBarManager: NSObject {
         return error is CancellationError
     }
 
-    func isWithinFullRescanCooldown(at now: Date = Date()) -> Bool {
-        guard let referenceDate = lastFullScanAttemptAt ?? lastFullScanCompletedAt else { return false }
-
-        if consecutiveFailedFullScans > 0 {
-            return now.timeIntervalSince(referenceDate)
-                < failedScanBackoff(for: consecutiveFailedFullScans)
-        }
-
-        let cooldown = max(
-            Self.requiresFullRescanCooldown,
-            SettingsStore.shared.automaticFullScanInterval
-        )
-        return now.timeIntervalSince(referenceDate) < cooldown
-    }
-
-    private func fullRescanCooldownRemaining(at now: Date = Date()) -> TimeInterval {
-        guard let referenceDate = lastFullScanAttemptAt ?? lastFullScanCompletedAt else { return 0 }
-        let cooldown: TimeInterval
-        if consecutiveFailedFullScans > 0 {
-            cooldown = failedScanBackoff(for: consecutiveFailedFullScans)
-        } else {
-            cooldown = max(Self.requiresFullRescanCooldown, SettingsStore.shared.automaticFullScanInterval)
-        }
-        return max(1, cooldown - now.timeIntervalSince(referenceDate))
-    }
-
-    private func retainPendingFullRefreshDuringCooldown(reason: String) {
-        Logger.fsEvents.notice(
-            "Deferring full refresh during full-scan cooldown: reason=\(reason, privacy: .public)"
-        )
-        dirtyRefreshScheduled = false
-        pendingRecentChangeRequiresFullRefresh = true
-        needsAuthoritativeReconciliation = true
-        hasPendingRecentChanges = true
-        scheduleRecentChangeRefreshTask(after: fullRescanCooldownRemaining())
-    }
-
-    private func promotePendingChangesToFullRefreshIfAllowed(reason: String) -> Bool {
-        failedScanRetryPathIDs = nil
-        let now = Date()
-        guard !isWithinFullRescanCooldown(at: now) else {
-            let elapsed = Int(now.timeIntervalSince(lastFullScanCompletedAt ?? now))
-            Logger.fsEvents.notice("Deferring \(reason, privacy: .public) during full-rescan cooldown (\(elapsed)s)")
-            needsAuthoritativeReconciliation = true
-            pendingRecentChangeRequiresFullRefresh = true
-            pendingDirtyReason = reason
-            hasPendingRecentChanges = true
-            return false
-        }
-
-        pendingRecentChangeRequiresFullRefresh = true
-        return true
-    }
-
     private func enqueuePendingRecentChangePaths(_ paths: Set<URL>, source: String) {
         guard !paths.isEmpty else { return }
 
         let projectedCount = pendingRecentChangePaths.count + paths.count
         guard projectedCount <= Self.maxPendingRecentChangePaths else {
-            let promoted = promotePendingChangesToFullRefreshIfAllowed(
-                reason: "pending-path cap overflow from \(source)"
+            Logger.fsEvents.notice(
+                "Pending recent-change path cap exceeded (\(projectedCount)); a full scan covers \(paths.count) dropped paths"
             )
-            if promoted {
-                Logger.fsEvents.notice(
-                    "Pending recent-change path cap exceeded (\(projectedCount)); escalating once and dropping \(paths.count) paths"
-                )
-            }
+            oweFullScan(FullScanDebt(reason: "pending-path cap overflow from \(source)", since: Date()))
             return
         }
 
         pendingRecentChangePaths.formUnion(paths)
-    }
-
-    private func queueRequiresFullRescanFallback() {
-        guard !SettingsStore.shared.enabledTrackedPaths.isEmpty else {
-            _ = promotePendingChangesToFullRefreshIfAllowed(reason: "requiresFullRescan with no enabled paths")
-            return
-        }
-        guard !isWithinFullRescanCooldown() else {
-            let elapsed = Int(Date().timeIntervalSince(lastFullScanCompletedAt ?? Date()))
-            Logger.fsEvents.notice("Deferring requiresFullRescan signal during cooldown (\(elapsed)s since full scan)")
-            markDirty(reason: "requiresFullRescan")
-            return
-        }
-
-        let trackedPaths = effectiveTrackedPaths(from: SettingsStore.shared.enabledTrackedPaths)
-        let fallbackPaths = Set(watcherURLs(for: trackedPaths))
-        guard !fallbackPaths.isEmpty else {
-            _ = promotePendingChangesToFullRefreshIfAllowed(reason: "requiresFullRescan fallback")
-            return
-        }
-
-        lastFileEventAt = Date()
-        enqueuePendingRecentChangePaths(fallbackPaths, source: "requiresFullRescan")
+        updateHasPendingRecentChanges()
     }
 
     func scheduleQueryPlannerOptimization() {
@@ -3660,6 +3667,7 @@ final class MenuBarManager: NSObject {
         updateTimer?.invalidate()
         activityPulseTimer?.invalidate()
         recentChangeTask?.cancel()
+        owedFullScanTask?.cancel()
         reconciliationBackstopTask?.cancel()
         deferredAutoCleanupTask?.cancel()
         reconciliationTask?.cancel()

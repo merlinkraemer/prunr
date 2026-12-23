@@ -1819,6 +1819,13 @@ struct MenuBarView: View {
         }
     }
 
+    private func retryFullScan() {
+        Task {
+            await refreshNow()
+            await manager.retryFullScan()
+        }
+    }
+
     private func revealPlace(_ path: String) {
         guard FileManager.default.fileExists(atPath: path) else {
             showFooterNotice("No longer on disk")
@@ -1849,6 +1856,7 @@ struct MenuBarView: View {
             scanText: activity.isFullScan ? activity.text : nil,
             scanProgress: activity.progress,
             isRefreshing: isRefreshing || manager.isUpdatingDrilldownIndex,
+            scanProblem: manager.fullScanProblem,
             foldersNotReadable: !manager.isGrowthTrackingActive
                 || hasRequiredScanAccess == false
                 || !manager.runtimeBlockedLocations.isEmpty,
@@ -1860,20 +1868,32 @@ struct MenuBarView: View {
         )
     }
 
+    private func footerRetry(_ text: String, action: @escaping () -> Void) -> some View {
+        HStack(spacing: 4) {
+            Text(text)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Text("\u{00B7}")
+                .foregroundStyle(.tertiary)
+            Button("Retry", action: action)
+                .buttonStyle(.plain)
+                .foregroundStyle(.primary)
+        }
+        .font(.system(size: 11))
+        .frame(maxWidth: 220)
+    }
+
     @ViewBuilder
     private func footerStatusText(_ status: FooterStatus) -> some View {
         switch status {
         case .refreshFailed:
-            HStack(spacing: 4) {
-                Text(status.text())
-                    .foregroundStyle(.secondary)
-                Text("\u{00B7}")
-                    .foregroundStyle(.tertiary)
-                Button("Retry", action: retryAfterFailure)
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.primary)
-            }
-            .font(.system(size: 11))
+            footerRetry(status.text(), action: retryAfterFailure)
+        case .scanProblem(let problem):
+            footerRetry(status.text(), action: retryFullScan)
+                .help(problem == .scanFailed
+                    ? "The last full scans did not finish. Prunr keeps trying on its own."
+                    : "Prunr can't find this folder. If it is on an external drive, connect it.")
         case .scanning, .refreshing:
             EmptyView()
         case .foldersNotReadable:

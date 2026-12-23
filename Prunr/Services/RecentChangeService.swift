@@ -73,7 +73,11 @@ actor RecentChangeService {
         let targets = refreshTargets(from: changedPaths, trackedPath: trackedPath, ignoredNames: ignoredNames)
         guard !targets.isEmpty else { return .noChanges }
 
-        if targets.count > Self.maxRefreshTargets {
+        let subtreeCount = targets.reduce(0) { count, target in
+            if case .subtree = target { return count + 1 }
+            return count
+        }
+        if subtreeCount > Self.maxSubtreeTargets || targets.count > Self.maxRefreshTargets {
             return .needsFullScan
         }
 
@@ -244,7 +248,11 @@ actor RecentChangeService {
         }
     }
 
-    private static let maxRefreshTargets = 192
+    /// Each folder target is scanned and written on its own.
+    static let maxSubtreeTargets = 192
+    /// Single files and removals share one write, so a photo import or an
+    /// emptied Trash fits.
+    static let maxRefreshTargets = 5_000
 
     private func refreshTargets(
         from changedPaths: Set<URL>,

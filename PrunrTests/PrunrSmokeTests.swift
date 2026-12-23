@@ -2502,7 +2502,7 @@ final class PrunrSmokeTests: XCTestCase {
                         requiresFullRescan: false
                     )
                 )
-                await manager.performRecentChangeRefresh(allowFullRefresh: false)
+                await manager.performRecentChangeRefresh()
 
                 XCTAssertNotNil(manager.lastDetectedChangeAt)
                 XCTAssertEqual(
@@ -2534,7 +2534,7 @@ final class PrunrSmokeTests: XCTestCase {
         )
         XCTAssertTrue(manager.hasPendingRecentChanges)
 
-        await manager.performRecentChangeRefresh(allowFullRefresh: false)
+        await manager.performRecentChangeRefresh()
 
         XCTAssertTrue(manager.hasPendingRecentChanges)
         XCTAssertEqual(manager.lastScheduledRecentChangeRefreshDelay, 15)

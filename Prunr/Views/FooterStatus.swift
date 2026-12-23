@@ -8,6 +8,8 @@ enum FooterStatus: Equatable {
     case refreshFailed
     case scanning(String, progress: Double?)
     case refreshing
+    /// A tracked folder is gone, or full scans keep failing.
+    case scanProblem(MenuBarManager.FullScanProblem)
     case foldersNotReadable
     case updateAvailable
     /// The open group's day.
@@ -24,6 +26,7 @@ enum FooterStatus: Equatable {
         scanText: String? = nil,
         scanProgress: Double? = nil,
         isRefreshing: Bool = false,
+        scanProblem: MenuBarManager.FullScanProblem? = nil,
         foldersNotReadable: Bool = false,
         updateAvailable: Bool = false,
         groupDay: Date? = nil,
@@ -35,7 +38,11 @@ enum FooterStatus: Equatable {
         if refreshFailed { return .refreshFailed }
         if let scanText { return .scanning(scanText, progress: scanProgress) }
         if isRefreshing { return .refreshing }
-        if foldersNotReadable, groupDay == nil { return .foldersNotReadable }
+        if groupDay == nil {
+            if let scanProblem, scanProblem != .scanFailed { return .scanProblem(scanProblem) }
+            if foldersNotReadable { return .foldersNotReadable }
+            if let scanProblem { return .scanProblem(scanProblem) }
+        }
         if updateAvailable { return .updateAvailable }
         if let groupDay { return .groupDay(groupDay) }
         if preview != .live { return .preview(preview) }
@@ -63,6 +70,8 @@ enum FooterStatus: Equatable {
         case .refreshFailed: return "Couldn't refresh"
         case .scanning(let text, _): return text
         case .refreshing: return "Refreshing…"
+        case .scanProblem(.folderMissing(let name)): return "\(name) not found"
+        case .scanProblem(.scanFailed): return "Last full scan failed"
         case .foldersNotReadable: return "Some folders not readable"
         case .updateAvailable: return "Update available"
         case .groupDay(let day): return EpisodeBuilder.dayLabel(for: day, calendar: calendar)
