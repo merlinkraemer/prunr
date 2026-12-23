@@ -1210,6 +1210,7 @@ final class MenuBarManager: NSObject {
         for trackedPaths: [TrackedPath],
         isFailedPathRetry: Bool = false,
         priority: TaskPriority? = nil,
+        traversalStallTimeout: TimeInterval? = nil,
         progressCallback: @escaping (TrackedPath, ScanService.ScanProgress) -> Void
     ) async throws -> [UUID: Snapshot] {
         // `effectiveTrackedPaths` already deduplicates nested paths, so all paths in
@@ -1231,6 +1232,7 @@ final class MenuBarManager: NSObject {
                         trackedPath: trackedPath,
                         skipLog: skipLog,
                         priority: priority,
+                        traversalStallTimeout: traversalStallTimeout,
                         progress: { progress in progressCallback(trackedPath, progress) }
                     )
                     snapshots[trackedPath.id] = snapshot
@@ -1249,6 +1251,7 @@ final class MenuBarManager: NSObject {
                                     trackedPath: capturedPath,
                                     skipLog: skipLog,
                                     priority: priority,
+                                    traversalStallTimeout: traversalStallTimeout,
                                     progress: { progress in progressCallback(capturedPath, progress) }
                                 )
                                 return (capturedPath, .success(snapshot))
@@ -1392,6 +1395,10 @@ final class MenuBarManager: NSObject {
                 try await createBaselines(
                     for: enabledPaths,
                     priority: isAutomatic ? .background : nil,
+                    traversalStallTimeout: FileScanner.traversalStallTimeout(
+                        isAutomatic: isAutomatic,
+                        isAccessConfirmed: isPermissionConfirmedForProtectedTraversal
+                    ),
                     progressCallback: progressCallback
                 )
             }

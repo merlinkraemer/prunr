@@ -1952,6 +1952,7 @@ struct MenuBarView: View {
         guard onboardingFolderStepComplete else { return }
         guard !manager.isLoading, !manager.isAutoScanning else { return }
 
+        PermissionsService.askAboutFolders(inside: settingsStore.mainTrackedPath.url)
         Task {
             await manager.loadInventory(trackedPathsOverride: [settingsStore.mainTrackedPath])
         }

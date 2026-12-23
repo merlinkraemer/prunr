@@ -110,6 +110,24 @@ final class PermissionsService {
         NSWorkspace.shared.open(url)
     }
 
+    /// Folders macOS asks about once, the first time an app opens them.
+    nonisolated static func foldersMacOSAsksAbout(inside root: URL, home: URL) -> [URL] {
+        ["Desktop", "Documents", "Downloads"]
+            .map { home.standardizedFileURL.appendingPathComponent($0, isDirectory: true) }
+            .filter { isPath($0.path, inside: root.standardizedFileURL.path) }
+    }
+
+    /// Opens these folders once when a scan starts, so the questions come while
+    /// the user is still there. Each open waits for its answer, off the main thread.
+    nonisolated static func askAboutFolders(inside root: URL) {
+        let folders = foldersMacOSAsksAbout(inside: root, home: FileManager.default.homeDirectoryForCurrentUser)
+        DispatchQueue.global(qos: .userInitiated).async {
+            for folder in folders {
+                _ = probeDirectoryList(folder)
+            }
+        }
+    }
+
     private nonisolated static func normalizedScanRoots(_ urls: [URL]) -> [URL] {
         var seen: Set<String> = []
         var result: [URL] = []
