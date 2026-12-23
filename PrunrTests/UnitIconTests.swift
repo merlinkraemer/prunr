@@ -84,7 +84,7 @@ final class UnitIconTests: XCTestCase {
         )
         XCTAssertEqual(icon("\(lib)/Caches/com.google.Chrome.helper/x"), .app(bundleIdentifier: "com.google.Chrome"))
         XCTAssertEqual(icon("\(lib)/Preferences/com.apple.finder.plist"), .category)
-        XCTAssertEqual(icon("\(lib)/Group Containers/UBF8T346G9.Office/x"), .namedApp(name: "Office", vendor: nil))
+        XCTAssertEqual(icon("\(lib)/Group Containers/UBF8T346G9.Office/x"), .namedApp(name: "Microsoft Office", vendor: nil))
         XCTAssertEqual(icon("\(lib)/Caches/Homebrew/downloads/a.tar.gz"), .category)
         XCTAssertEqual(icon("\(lib)/Application Support/Google/Chrome/Default/x"), .namedApp(name: "Chrome", vendor: "Google"))
     }
