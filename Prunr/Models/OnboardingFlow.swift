@@ -31,6 +31,16 @@ enum OnboardingPage: Int, CaseIterable {
     }
 }
 
+/// Prunr has no window and no Dock icon, so the panel opens by itself once,
+/// for someone who has not scanned yet.
+enum FirstLaunchPanel {
+    static let openedKey = "didOpenPanelOnFirstLaunch"
+
+    static func shouldOpen(noBaseline: Bool, openedBefore: Bool) -> Bool {
+        noBaseline && !openedBefore
+    }
+}
+
 struct OnboardingFolderOption: Identifiable, Equatable {
     let id: String
     let title: String

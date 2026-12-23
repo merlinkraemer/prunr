@@ -46,6 +46,26 @@ final class OnboardingFlowTests: PrunrTestCase {
         XCTAssertTrue(OnboardingPage.canStartScan(accessGranted: true, accessSkipped: false))
     }
 
+    func testPanelOpensByItselfOnlyOnceAndOnlyBeforeTheFirstScan() {
+        XCTAssertTrue(FirstLaunchPanel.shouldOpen(noBaseline: true, openedBefore: false))
+        XCTAssertFalse(FirstLaunchPanel.shouldOpen(noBaseline: true, openedBefore: true))
+        XCTAssertFalse(FirstLaunchPanel.shouldOpen(noBaseline: false, openedBefore: false))
+        XCTAssertFalse(FirstLaunchPanel.shouldOpen(noBaseline: false, openedBefore: true))
+    }
+
+    func testFoldersMacOSAsksAboutAreLimitedToTheScanFolder() {
+        func names(inside path: String) -> [String] {
+            PermissionsService.foldersMacOSAsksAbout(inside: URL(fileURLWithPath: path, isDirectory: true), home: home)
+                .map(\.lastPathComponent)
+        }
+
+        XCTAssertEqual(names(inside: "/Users/sample"), ["Desktop", "Documents", "Downloads"])
+        XCTAssertEqual(names(inside: "/"), ["Desktop", "Documents", "Downloads"])
+        XCTAssertEqual(names(inside: "/Users/sample/Desktop"), ["Desktop"])
+        XCTAssertEqual(names(inside: "/Users/sample/Projects"), [])
+        XCTAssertEqual(names(inside: "/Users/sample2"), [])
+    }
+
         func testStepPillsReadFolderAccessScan() {
         XCTAssertEqual(OnboardingPage.allCases.map(\.title), ["Folder", "Access", "Scan"])
     }

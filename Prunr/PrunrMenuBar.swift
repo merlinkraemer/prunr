@@ -61,11 +61,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menuBarManager.setDatabaseOpening(false)
             Task { @MainActor in
                 await menuBarManager.configureMonitoringOnLaunch()
+                await Self.openPanelOnFirstLaunch(menuBarManager)
             }
             menuBarManager.scheduleQueryPlannerOptimization()
             Task.detached(priority: .utility) {
                 await DatabaseCleanupService.shared.performStartupMaintenance()
             }
+        }
+    }
+
+    /// Opening the app while it already runs is what people do when they cannot
+    /// find it in the menu bar. AppKit's own flag may count the menu bar item.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        let hasOpenWindow = sender.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) }
+        guard !hasOpenWindow else { return true }
+
+        menuBarManager.showPopover()
+        if !menuBarManager.isPopoverShown {
+            menuBarManager.openSettings()
+        }
+        return false
+    }
+
+    /// Right after launch the menu bar item may not be on screen yet, so the
+    /// panel gets a few tries. Without success the next launch tries again.
+    private static func openPanelOnFirstLaunch(_ menuBarManager: MenuBarManager) async {
+        let defaults = UserDefaults.standard
+        for _ in 0..<10 {
+            guard FirstLaunchPanel.shouldOpen(
+                noBaseline: menuBarManager.noBaseline,
+                openedBefore: defaults.bool(forKey: FirstLaunchPanel.openedKey)
+            ) else { return }
+
+            menuBarManager.showPopover()
+            if menuBarManager.isPopoverShown {
+                defaults.set(true, forKey: FirstLaunchPanel.openedKey)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(500))
         }
     }
 
