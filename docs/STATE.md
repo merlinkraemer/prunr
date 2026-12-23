@@ -7,7 +7,7 @@ Landing page (live popover + sign-up B) is the live thread work, waiting on Merl
 
 ## Run
 nightly: none armed (last stopped 2026-12-10, docs/nights/2026-12-10.md)
-full review (Merlin 12-23, "code review the whole thing"): find stage running. Results in .lab/audit-2026-12-23/findings/<area>.json (local only, not in git). Credit workers R1-R6 (up to $30, reviews only, no commits; branches drain/R*) cover the areas left; db-real and engine-linux still need a seat run. Next: merge duplicates, skeptic check (3 per serious finding), gap round, REPORT.md, then fixes (scan logic and visible changes on branches for Merlin). Mac tests: gh workflow run ci.yml --ref <side branch>, works without his laptop.
+full review (Merlin 12-23, "code review the whole thing"): find stage done, 198 findings in .lab/audit-2026-12-23/ (local only, not in git), $16 credits. Verify + gap + report workflow running since 15:45 UTC (saves to verdicts/, gaps/, REPORT.md, confirmed.json). Next: fixes in worktrees (scan logic and visible changes on branches for Merlin). Engine tests run on dev: ~/.cache/prunr-scratch/audit/engine-harness. Mac tests without his laptop: gh workflow run ci.yml --ref <side branch>.
 review: landing preview :4193/landing-live/ (systemd user unit review@4193)
 backlog: none queued; candidates in docs/audits/ (dead code removal, older migration tests)
 
