@@ -21,7 +21,7 @@ final class UnitRulesAppsTests: XCTestCase {
             ("\(lib)/Containers/com.apple.mail/Data/x", "Mail · App data"),
             ("\(lib)/Containers/com.acme.some-app/Data/x", "Some app · App data"),
             ("\(lib)/Group Containers/group.com.apple.notes/x", "Notes · Shared data"),
-            ("\(lib)/Group Containers/UBF8T346G9.Office/x", "Office · Shared data"),
+            ("\(lib)/Group Containers/UBF8T346G9.Office/x", "Microsoft Office · Shared data"),
             ("\(lib)/Application Support/Google/Chrome/Default/x", "Chrome · App data"),
             ("\(lib)/Application Support/Steam/steamapps/common/Half-Life 2/hl2.exe", "Steam · Half-Life 2"),
             ("\(lib)/Application Support/Steam/config/x", "Steam · App data"),

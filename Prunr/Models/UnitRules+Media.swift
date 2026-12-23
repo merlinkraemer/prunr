@@ -2,7 +2,7 @@ import Foundation
 
 // Media and audio unit rules (slice s7): <X>.photoslibrary, iCloud Drive
 // (~/Library/Mobile Documents), Final Cut Pro libraries (<X>.fcpbundle) and
-// Ableton projects ("<X> Project" folders or the parent of an .als) plus the
+// Ableton projects ("<X> Project" folders in Music or an Ableton folder, or the parent of an .als) plus the
 // Ableton User Library.
 //
 // How to add a rule:
@@ -160,7 +160,9 @@ extension UnitRules {
         }
     )
 
-    /// A folder named "<X> Project" → "Ableton project · X".
+    /// A folder named "<X> Project" → "Ableton project · X" when it lies where
+    /// Ableton projects do, else its plain name ("Wedding Project · Movies").
+    /// Both keep the one kind, so no stored key changes.
     static let abletonProjectFolderRule = UnitRule(
         kind: .abletonProject,
         resolve: { path in
@@ -186,9 +188,22 @@ extension UnitRules {
 
     private static func abletonProjectName(for root: UnitPath) -> UnitName? {
         guard let last = root.components.last else { return nil }
+        // A root without " Project" was found by the .als set inside it.
+        if abletonProjectName(last) != nil, !holdsAbletonProjects((root.relative ?? root.components).dropLast()) {
+            return UnitRules.libraryName(for: root) ?? UnitRules.placeName(for: root)
+        }
         let name = abletonProjectName(last) ?? UnitNamer.displayComponent(last)
         guard let name else { return nil }
         return UnitName(title: "Ableton project · \(name)", category: .audioProduction, icon: .abletonLive)
+    }
+
+    /// True for folders where "<X> Project" means an Ableton project: below the
+    /// Music folder or a folder named after Ableton.
+    static func holdsAbletonProjects<Folders: Sequence>(_ folders: Folders) -> Bool where Folders.Element == String {
+        folders.contains { folder in
+            let lower = folder.lowercased()
+            return lower == "music" || lower.hasPrefix("ableton")
+        }
     }
 
     /// "Song Project" → "Song"; nil when the component is not a project folder.

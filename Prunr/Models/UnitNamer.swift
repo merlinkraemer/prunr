@@ -308,6 +308,7 @@ extension UnitRules {
     /// part is left out when it is a generic folder ("dev", "local"). Also
     /// used for keys whose kind no rule knows.
     static func placeName(for root: UnitPath) -> UnitName {
+        if let known = knownPlaceName(for: root) { return known }
         let parts = root.relative ?? root.components
         let category = root.category
         let readable = parts.suffix(2).compactMap(UnitNamer.displayComponent)
@@ -321,6 +322,50 @@ extension UnitRules {
         default:
             return UnitName(title: root.relative != nil ? "Home folder" : "Disk", category: category)
         }
+    }
+
+    /// Places outside `~/Library` whose folder name says little.
+    private static let knownPlaceTitles: [String: String] = [
+        "~/go/pkg": "Go modules",
+        "~/go/bin": "Go tools",
+        "~/documents/github": "GitHub projects",
+        "~/movies/cacheclip": "DaVinci Resolve cache",
+        "~/music/logic pro library.bundle": "Logic Pro sounds",
+        "~/music/audio music apps": "Logic Pro and GarageBand files",
+        "/opt/homebrew": "Homebrew",
+        "/usr/local": "Command line tools",
+        "/library/audio": "Apple Loops and audio plug-ins",
+        "/library/developer": "Xcode tools and simulators",
+        "/users/shared": "Shared folder"
+    ]
+
+    private static func knownPlaceName(for root: UnitPath) -> UnitName? {
+        let parts = (root.relative ?? root.components).map { $0.lowercased() }
+        let location = (root.relative == nil ? "/" : "~/") + parts.joined(separator: "/")
+        if let title = knownPlaceTitles[location] {
+            return UnitName(title: title, category: root.category)
+        }
+        if location == "/library/application support" {
+            let owner = UnitOwner.named("Shared app data")
+            return UnitName(
+                title: "Shared app data", context: "for all users, e.g. GarageBand sounds",
+                category: root.category, icon: .owner(owner), owner: owner
+            )
+        }
+        if let conda = parts.firstIndex(where: GrowthCategory.condaFolderNames.contains),
+           conda == (root.relative == nil ? 1 : 0) {
+            let folder = parts.count > conda + 1 ? parts[conda + 1] : nil
+            switch folder {
+            case "pkgs": return UnitName(title: "Conda packages", category: root.category)
+            case "envs": return UnitName(title: "Conda environments", category: root.category)
+            default: return UnitName(title: "Conda", context: folder, category: root.category)
+            }
+        }
+        if let last = root.components.last, last.lowercased().hasSuffix(".imovielibrary") {
+            let library = UnitNamer.displayComponent(String(last.dropLast(".imovielibrary".count)))
+            return UnitName(title: library ?? "iMovie Library", category: root.category)
+        }
+        return nil
     }
 
     // MARK: Library
@@ -343,8 +388,73 @@ extension UnitRules {
 
     /// Places whose app id says nothing readable on its own.
     private static let knownItemTitles: [String: String] = [
-        "com.apple.wallpaper": "Aerial wallpapers"
+        "com.apple.wallpaper": "Aerial wallpapers",
+        "com.apple.mediaanalysisd": "Photo analysis"
     ]
+
+    /// Who a Library item (or `vendor/item`) belongs to when its folder name
+    /// is neither a bundle id nor the app's name. Lowercased, without team id.
+    private static let itemOwners: [String: UnitOwner] = [
+        "dev.orbstack": .app(id: "dev.kdrag0n.MacVirt"),
+        "bravesoftware": .app(id: "com.brave.Browser"),
+        "blackmagic design": .named("DaVinci Resolve"),
+        "office": .named("Microsoft Office"),
+        "minecraft": .named("Minecraft"),
+        "adobe/common": .named("Adobe media cache"),
+        "adobe/cameraraw": .named("Adobe Camera Raw"),
+        "google/drivefs": .named("Google Drive"),
+        "google/googleupdater": .named("Google updater"),
+        "epic/epicgameslauncher": .named("Epic Games Launcher")
+    ]
+
+    /// JetBrains and Android Studio folders carry the version:
+    /// `JetBrains/IntelliJIdea2026.1`, `Google/AndroidStudio2026.1`.
+    private static let versionedItemNames: [String: String] = [
+        "androidstudio": "Android Studio", "intellijidea": "IntelliJ IDEA", "ideaic": "IntelliJ IDEA CE",
+        "pycharmce": "PyCharm CE"
+    ]
+
+    private static func knownItemOwner(vendor: String?, item: String) -> UnitOwner? {
+        let name = AppIdentity.bareName(item)
+        let path = (vendor.map { "\($0)/" } ?? "") + name
+        if let owner = itemOwners[path.lowercased()] { return owner }
+        guard let vendor, let version = name.range(of: "20[0-9]{2}\\.[0-9.]+$", options: .regularExpression),
+              version.lowerBound > name.startIndex else { return nil }
+        let app = String(name[..<version.lowerBound])
+        return .named(versionedItemNames[app.lowercased()] ?? app, vendor: vendor)
+    }
+
+    /// Areas and items that read as what they hold instead of an app's data.
+    private static func knownLibraryName(for root: UnitPath, relative rel: [String]) -> UnitName? {
+        let category = root.category
+        let item = rel.count >= 3 ? rel[2].lowercased() : nil
+        func owned(_ title: String) -> UnitName {
+            let owner = UnitOwner.named(title)
+            return UnitName(title: title, category: category, icon: .owner(owner), owner: owner)
+        }
+        switch rel[1].lowercased() {
+        case "application support" where item == "mobilesync":
+            return owned("iPhone and iPad backups")
+        case "itunes" where item?.hasSuffix("software updates") == true:
+            return owned("iPhone and iPad updates")
+        case "roblox":
+            return owned("Roblox")
+        case "pnpm":
+            return UnitName(title: item == nil || item == "store" ? "pnpm store" : "pnpm data", category: category)
+        case "android":
+            return UnitName(title: "Android SDK", category: category)
+        case "developer":
+            switch item {
+            case "xctestdevices": return UnitName(title: "Test simulators", category: category, icon: .xcode)
+            case "toolchains": return UnitName(title: "Swift toolchains", category: category, icon: .xcode)
+            default: return UnitName(title: "Xcode data", category: category, icon: .xcode)
+            }
+        case "audio":
+            return UnitName(title: "Audio plug-ins and presets", category: category)
+        default:
+            return nil
+        }
+    }
 
     /// A `~/Library` root. Inside app areas (Application Support, Caches,
     /// Containers, ...) the owner is the app and the title says what the place
@@ -359,6 +469,7 @@ extension UnitRules {
         guard rel.count >= 2 else {
             return UnitName(title: "Library files", category: category, owner: areaOwner)
         }
+        if let known = knownLibraryName(for: root, relative: rel) { return known }
         let area = rel[1].lowercased()
         let areaName = UnitNamer.displayComponent(rel[1]) ?? "Library files"
         switch area {
@@ -383,7 +494,10 @@ extension UnitRules {
 
         let owner: UnitOwner
         var title = kindTitle
-        if rel.count >= 4, libraryVendors.contains(item.lowercased()), let app = UnitNamer.displayComponent(rel[3]) {
+        let isVendorItem = rel.count >= 4 && libraryVendors.contains(item.lowercased())
+        if let known = knownItemOwner(vendor: isVendorItem ? item : nil, item: isVendorItem ? rel[3] : item) {
+            owner = known
+        } else if isVendorItem, let app = UnitNamer.displayComponent(rel[3]) {
             owner = .named(app, vendor: UnitNamer.displayComponent(item))
         } else if let id = AppIdentity.canonical(item) {
             owner = .app(id: id)
