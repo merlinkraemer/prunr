@@ -722,6 +722,62 @@ final class EpisodeBuilderTests: XCTestCase {
         XCTAssertFalse(row.isMovedToTrash)
     }
 
+    func testDeletingBesideAMoveIsNotCalledAMove() {
+        let utc = calendar()
+        let now = date(2026, 10, 11, 20, 0, in: utc)
+        let feed = build([
+            slot(Self.project, at: date(2026, 10, 11, 14, 5, in: utc), net: -4 * Self.gb, category: "developer"),
+            slot(Self.iso, at: date(2026, 10, 11, 14, 6, in: utc), net: -3 * Self.gb),
+            slot(Self.trash, at: date(2026, 10, 11, 14, 5, in: utc), net: 4 * Self.gb, category: "trash")
+        ], now: now, calendar: utc)
+
+        XCTAssertEqual(feed.episodes.filter(\.isMovedToTrash).map(\.netBytes), [-4 * Self.gb])
+        XCTAssertEqual(feed.weekNetBytes, -3 * Self.gb)
+    }
+
+    func testSeveralPlacesMovedAtOnceAreAllCalledMoves() {
+        let utc = calendar()
+        let now = date(2026, 10, 11, 20, 0, in: utc)
+        let feed = build([
+            slot(Self.project, at: date(2026, 10, 11, 14, 5, in: utc), net: -4 * Self.gb, category: "developer"),
+            slot(Self.iso, at: date(2026, 10, 11, 14, 6, in: utc), net: -3 * Self.gb),
+            slot(Self.trash, at: date(2026, 10, 11, 14, 5, in: utc), net: 7 * Self.gb, category: "trash")
+        ], now: now, calendar: utc)
+
+        XCTAssertEqual(feed.episodes.map(\.isMovedToTrash), [true, true])
+    }
+
+    func testPuttingBackIsNotEmptyingButADownloadBesideItIs() {
+        let utc = calendar()
+        let now = date(2026, 10, 11, 20, 0, in: utc)
+        func titles(gained: Int64) -> [String] {
+            build([
+                slot(Self.project, at: date(2026, 10, 11, 14, 5, in: utc), net: gained, category: "developer"),
+                slot(Self.trash, at: date(2026, 10, 11, 14, 6, in: utc), net: -4 * Self.gb, category: "trash")
+            ], now: now, calendar: utc).episodes.map(\.title).filter { $0 == "Trash emptied" }
+        }
+        XCTAssertEqual(titles(gained: 4 * Self.gb), [], "put back")
+        XCTAssertEqual(titles(gained: 2 * Self.gb), ["Trash emptied"], "a download while the Trash was emptied")
+        XCTAssertEqual(titles(gained: 9 * Self.gb), ["Trash emptied"], "a download while the Trash was emptied")
+    }
+
+    func testGroupIsMovedToTrashOnlyWhenEverythingItLostWas() {
+        let utc = calendar()
+        let at = date(2026, 10, 11, 14, 5, in: utc)
+        let moved = episode("a", .downloads, -3 * Self.gb, at: at, calendar: utc, movedToTrash: true)
+        let deleted = episode("b", .downloads, -2 * Self.gb, at: at, calendar: utc)
+        let grown = episode("c", .downloads, 1 * Self.gb, at: at, calendar: utc)
+        func group(_ episodes: ChangeEpisode...) -> ChangeGroup {
+            ChangeGroup(day: utc.startOfDay(for: at), category: .downloads, episodes: episodes)
+        }
+        XCTAssertTrue(group(moved).isMovedToTrash)
+        XCTAssertTrue(group(moved, grown).isMovedToTrash)
+        XCTAssertFalse(group(moved, deleted).isMovedToTrash)
+        XCTAssertFalse(group(grown).isMovedToTrash)
+        XCTAssertEqual(EpisodeBuilder.trashCaption(isMovedToTrash: true), "moved to Trash")
+        XCTAssertNil(EpisodeBuilder.trashCaption(isMovedToTrash: false))
+    }
+
     /// Trash growth never counts toward its own row, so emptying it shows
     /// everything that left.
     func testEmptiedAfterGrowthShowsTheWholeShrink() {

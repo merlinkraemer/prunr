@@ -70,7 +70,8 @@ struct ChangeRow: View {
     private var caption: String? {
         let when = EpisodeBuilder.timeCaption(for: episode, calendar: calendar)
             ?? EpisodeBuilder.sinceCaption(buildingSince: episode.buildingSince, now: Date(), calendar: calendar)
-        let parts = [when, EpisodeBuilder.pathCaption(for: episode)].compactMap { $0 }
+        let trash = EpisodeBuilder.trashCaption(isMovedToTrash: episode.isMovedToTrash)
+        let parts = [when, trash, EpisodeBuilder.pathCaption(for: episode)].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

@@ -1644,8 +1644,11 @@ final class PrunrSmokeTests: XCTestCase {
             ScanSkipRules.shouldSkip(path: path, isDirectory: isDirectory, belowRoot: root, ignoredNames: ignored)
         }
 
-        XCTAssertTrue(skips("/Users/test/.Trash/a.bin"))
-        XCTAssertTrue(skips("/Users/test/.Trash", isDirectory: true))
+        XCTAssertFalse(skips("/Users/test/.Trash/a.bin"))
+        XCTAssertFalse(skips("/Users/test/.Trash", isDirectory: true))
+        XCTAssertTrue(ScanSkipRules.skipped("/Users/test/.Trash/a.bin", inVersion: 1))
+        XCTAssertFalse(ScanSkipRules.skipped("/Users/test/.Trash/a.bin", inVersion: ScanSkipRules.version))
+        XCTAssertFalse(ScanSkipRules.skipped("/Users/test/Movies/a.bin", inVersion: 1))
         XCTAssertTrue(skips("/Users/test/Pictures/Photos Library.photoslibrary/x/y.jpg"))
         XCTAssertTrue(skips("/Users/test/Library/Mail/V10/a.emlx"))
         XCTAssertTrue(skips("/Users/test/Library/Mobile Documents/com~apple~CloudDocs/a.pdf"))

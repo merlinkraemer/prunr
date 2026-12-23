@@ -531,6 +531,18 @@ final class FileScanner {
 }
 
 enum ScanSkipRules {
+    /// Raise this when a place that used to be skipped is measured, and name
+    /// the place in `skipped(_:inVersion:)`: what was in it already is then not
+    /// reported as growth (`ScanCoverage`).
+    /// 2: the Trash.
+    static let version = 2
+
+    /// True when the rules of `version` skipped `path` and today's do not.
+    static func skipped(_ path: String, inVersion version: Int) -> Bool {
+        guard version < 2 else { return false }
+        return path.split(separator: "/").contains { $0.lowercased() == ".trash" }
+    }
+
     private static let internalPathFragments: [String] = [
         "/.build/derivedData/"
     ]
@@ -606,7 +618,7 @@ enum ScanSkipRules {
             switch components[index] {
             case "mail" where index > 0 && components[index - 1] == "library":
                 return true
-            case ".trash", ".mobilebackups":
+            case ".mobilebackups":
                 return true
             case "saved application state" where index > 0 && components[index - 1] == "library":
                 return true

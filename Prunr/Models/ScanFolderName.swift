@@ -25,6 +25,14 @@ struct ScanFolderName: Equatable {
         return "the \(title) folder"
     }
 
+    /// What the scan leaves out (`ScanSkipRules`) and what lies outside the
+    /// folder, for Settings.
+    var unmeasuredPlaces: String {
+        if isHome { return "Photos, iCloud Drive, Mail, apps, the system and other users." }
+        if isWholeDisk { return "Photos, iCloud Drive, Mail and what macOS keeps private." }
+        return "Photos, iCloud Drive, Mail and everything outside \(phrase)."
+    }
+
     var displayPath: String {
         guard path.hasPrefix(homePath + "/") else { return path }
         return "~" + path.dropFirst(homePath.count)

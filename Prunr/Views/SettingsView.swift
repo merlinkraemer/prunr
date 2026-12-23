@@ -278,10 +278,10 @@ private struct FolderSettingsTab: View {
 
     private var accessDetail: String {
         guard hasRequiredScanAccess == false else {
-            return "Lets Prunr see Mail, Messages and Safari data in \(folder.phrase)."
+            return "Lets Prunr see the Trash, Messages and Safari data in \(folder.phrase)."
         }
         guard !blockedScanAccessLocations.isEmpty else {
-            return "Needed to see Mail, Messages and Safari data in \(folder.phrase)."
+            return "Needed to see the Trash, Messages and Safari data in \(folder.phrase)."
         }
         return "Still blocked: \(blockedScanAccessLocations.prefix(4).joined(separator: ", "))"
     }
@@ -349,15 +349,13 @@ private struct FolderSettingsTab: View {
                     Section("Not watched") {
                         if outsideFolderBytes > 0 {
                             SettingsRow(
-                                title: "\(formattedBytes(outsideFolderBytes)) outside \(folder.phrase)",
-                                detail: "Shown as the last row in Categories."
+                                title: "\(formattedBytes(outsideFolderBytes)) not measured",
+                                detail: "\(folder.unmeasuredPlaces) Shown as the last row in Categories."
                             ) {
-                                Text("System, apps, other users")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                EmptyView()
                             }
                         } else {
-                            Text("Everything on this disk is inside \(folder.phrase).")
+                            Text(folder.unmeasuredPlaces)
                         }
                     }
                 }

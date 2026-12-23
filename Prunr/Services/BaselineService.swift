@@ -68,10 +68,16 @@ actor BaselineService {
     /// Resets the baseline to the current working set sizes, clearing all growth indicators.
     /// Pure DB operation — no filesystem I/O.
     func acceptGrowth(for trackedPath: TrackedPath) async throws {
+        let previousSnapshotId = try await db.fetchRecentSnapshots(trackedPathId: trackedPath.id, limit: 1).first?.id
         let newSnapshotId = try await db.createSnapshotFromWorkingSet(
             trackedPathId: trackedPath.id,
             freeBytes: nil
         )
+        if let previousSnapshotId, ScanCoverage.hasRecord(trackedPathId: trackedPath.id, snapshotId: previousSnapshotId) {
+            var coverage = try await ScanCoverage.load(trackedPathId: trackedPath.id, snapshotId: previousSnapshotId)
+            coverage.snapshotId = newSnapshotId
+            coverage.save(trackedPathId: trackedPath.id)
+        }
         try await DatabaseCleanupService.shared.aggregateCategoryTotals(for: newSnapshotId)
         try await db.deleteGrowthJournalBuckets(trackedPathId: trackedPath.id)
     }
@@ -135,6 +141,11 @@ actor BaselineService {
         }
 
         do {
+            var coverage: ScanCoverage?
+            if let previousSnapshotId {
+                coverage = try await ScanCoverage.load(trackedPathId: trackedPath.id, snapshotId: previousSnapshotId)
+            }
+
             try await db.rebuildWorkingSet(
                 from: snapshotId,
                 trackedPathId: trackedPath.id,
@@ -167,6 +178,7 @@ actor BaselineService {
                 var authoritativeByKey: [DatabaseManager.JournalDeltaKey: Int64] = [:]
                 var authoritativeByChild: [PlaceChildKey: Int64] = [:]
                 for delta in deltas {
+                    if delta.oldSizeBytes == nil, coverage?.missed(delta.path) == true { continue }
                     let category = GrowthCategory.categorize(path: delta.path)
                     let subcategory = GrowthCategory.subcategorize(path: delta.path)
                     let unitKey = UnitResolver.resolve(path: delta.path)
@@ -185,7 +197,7 @@ actor BaselineService {
                     trackedPathId: trackedPath.id,
                     from: previous.createdAt,
                     to: snapshot.createdAt
-                )
+                ).filter { coverage?.missed(unitKey: $0.key.unitKey) != true }
 
                 var residualByKey: [DatabaseManager.JournalDeltaKey: Int64] = [:]
                 for key in Set(authoritativeByKey.keys).union(recordedByKey.keys) {
@@ -209,7 +221,7 @@ actor BaselineService {
                     trackedPathId: trackedPath.id,
                     from: previous.createdAt,
                     to: snapshot.createdAt
-                )
+                ).filter { coverage?.missed($0.key.unitRoot) != true }
                 try await db.upsertJournalDetail(
                     trackedPathId: trackedPath.id,
                     deltasByBucketStart: [
@@ -222,7 +234,13 @@ actor BaselineService {
                 )
             }
 
+            let unreadableRoots = try await neverReadableRoots(deniedRoots: outcome.deniedRoots, trackedPathId: trackedPath.id, previous: coverage)
             try await db.markSnapshotComplete(id: snapshotId, entryCount: outcome.entryCount)
+            ScanCoverage(
+                snapshotId: snapshotId,
+                rulesVersion: ScanSkipRules.version,
+                unreadableRoots: unreadableRoots
+            ).save(trackedPathId: trackedPath.id)
         } catch {
             let cleanupOutlivesTaskCancellation = Task {
                 try await self.db.deleteSnapshot(id: snapshotId)
@@ -238,6 +256,28 @@ actor BaselineService {
         var publishedSnapshot = snapshot
         publishedSnapshot.lifecycle = .complete
         return publishedSnapshot
+    }
+
+    /// The denied places no scan has read so far. A place an earlier scan did
+    /// read keeps its files and its known size, so what it gains is growth.
+    private func neverReadableRoots(
+        deniedRoots: [String],
+        trackedPathId: UUID,
+        previous: ScanCoverage?
+    ) async throws -> Set<String> {
+        guard let previous else { return Set(deniedRoots) }
+
+        let denied = Set(deniedRoots)
+        var roots = previous.unreadableRoots.filter { denied.containsPathOrAncestor(of: $0) }
+        let isRecorded = ScanCoverage.hasRecord(trackedPathId: trackedPathId, snapshotId: previous.snapshotId)
+        for root in deniedRoots {
+            if previous.missed(root) {
+                roots.insert(root)
+            } else if !isRecorded, try await !db.hasSnapshotEntries(snapshotId: previous.snapshotId, below: root) {
+                roots.insert(root)
+            }
+        }
+        return roots
     }
 
     /// Writes the history rebuilt from file dates. Every bucket lies before
@@ -287,6 +327,7 @@ actor BaselineService {
         }
         try await db.clearRealtimeData()
         HistoryStart.reset()
+        ScanCoverage.reset()
     }
 
     // MARK: - Growth List

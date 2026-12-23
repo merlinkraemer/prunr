@@ -55,9 +55,11 @@ actor RecentChangeService {
         _ changedPaths: Set<URL>,
         trackedPath: TrackedPath
     ) async -> RefreshResult {
+        let coverage: ScanCoverage
         do {
             let snapshots = try await db.fetchRecentSnapshots(trackedPathId: trackedPath.id, limit: 1)
-            guard !snapshots.isEmpty else { return .noChanges }
+            guard let snapshotId = snapshots.first?.id else { return .noChanges }
+            coverage = try await ScanCoverage.load(trackedPathId: trackedPath.id, snapshotId: snapshotId)
         } catch {
             logger.error("Failed checking snapshot history: \(error.localizedDescription, privacy: .public)")
             return .noChanges
@@ -70,7 +72,12 @@ actor RecentChangeService {
         let ignoredNames = ScanSkipRules.normalizedIgnoredNames(
             await MainActor.run { SettingsStore.shared.allScanIgnoreNames }
         )
-        let targets = refreshTargets(from: changedPaths, trackedPath: trackedPath, ignoredNames: ignoredNames)
+        let targets = await refreshTargets(
+            from: changedPaths,
+            trackedPath: trackedPath,
+            ignoredNames: ignoredNames,
+            coverage: coverage
+        )
         guard !targets.isEmpty else { return .noChanges }
 
         if targets.count > Self.maxRefreshTargets {
@@ -110,6 +117,7 @@ actor RecentChangeService {
                         for: root,
                         trackedPath: trackedPath,
                         ignoredNames: ignoredNames,
+                        coverage: coverage,
                         updatedAt: scanTimestamp
                     )
                     for (key, delta) in deltas where delta != 0 {
@@ -146,6 +154,7 @@ actor RecentChangeService {
         for root: URL,
         trackedPath: TrackedPath,
         ignoredNames: Set<String>,
+        coverage: ScanCoverage,
         updatedAt: Date
     ) async throws -> [DatabaseManager.JournalDeltaKey: Int64] {
         switch Self.pathState(at: root.path) {
@@ -171,7 +180,7 @@ actor RecentChangeService {
 
             let skipLog = ScanSkipLog()
             let stream = scanner.scan(root, ignoredNames: ignoredNames, skipLog: skipLog, priority: .background)
-            for try await result in stream {
+            for try await result in stream where !coverage.missed(result.path) {
                 batch.append(result)
                 if batch.count >= Self.stagingBatchSize {
                     try await db.appendWorkingSetRefreshStaging(
@@ -249,8 +258,9 @@ actor RecentChangeService {
     private func refreshTargets(
         from changedPaths: Set<URL>,
         trackedPath: TrackedPath,
-        ignoredNames: Set<String>
-    ) -> [RefreshTarget] {
+        ignoredNames: Set<String>,
+        coverage: ScanCoverage
+    ) async -> [RefreshTarget] {
         let trackedRoot = trackedPath.url.standardizedFileURL
         var filesByPath: [String: ScanResult] = [:]
         var subtreeRoots = Set<String>()
@@ -258,7 +268,8 @@ actor RecentChangeService {
 
         for url in changedPaths {
             let standardized = url.standardizedFileURL
-            guard isWithinTrackedRoot(standardized.path, trackedRoot: trackedRoot.path) else { continue }
+            guard isWithinTrackedRoot(standardized.path, trackedRoot: trackedRoot.path),
+                  !coverage.missed(standardized.path) else { continue }
 
             let state = Self.pathState(at: standardized.path)
             if state == .unreadable { continue }
@@ -286,10 +297,10 @@ actor RecentChangeService {
             }
         }
 
-        let subtreeRootsWithDescendantsRemoved = subtreeRoots.filter { rootPath in
-            !hasMoreSpecificChange(under: rootPath, subtreeRoots: subtreeRoots, filePaths: Set(filesByPath.keys), removals: removals)
-        }
-        let coalescedSubtreeRoots = coalescedPaths(subtreeRootsWithDescendantsRemoved)
+        let parents = subtreeRoots.isEmpty ? [] : parentFolders(of: subtreeRoots.union(filesByPath.keys).union(removals))
+        let foldersWithDeeperChanges = subtreeRoots.intersection(parents)
+        let newRoots = await newFolders(among: foldersWithDeeperChanges.subtracting([trackedRoot.path]), trackedPath: trackedPath)
+        let coalescedSubtreeRoots = coalescedPaths(subtreeRoots.subtracting(foldersWithDeeperChanges).union(newRoots))
         let coalescedRemovals = coalescedPaths(removals).filter { removalPath in
             !coalescedSubtreeRoots.contains(where: { isDescendantOrSame(removalPath, ancestorPath: $0) })
         }
@@ -311,28 +322,29 @@ actor RecentChangeService {
         return targets
     }
 
-    private func hasMoreSpecificChange(
-        under rootPath: String,
-        subtreeRoots: Set<String>,
-        filePaths: Set<String>,
-        removals: Set<String>
-    ) -> Bool {
-        let hasDescendantSubtree = subtreeRoots.contains { candidate in
-            candidate != rootPath && isDescendantOrSame(candidate, ancestorPath: rootPath)
+    /// Every folder that has one of `paths` somewhere below it.
+    private func parentFolders(of paths: Set<String>) -> Set<String> {
+        var parents = Set<String>()
+        for path in paths {
+            var current = path[...]
+            while let slash = current.lastIndex(of: "/"), slash != current.startIndex {
+                current = current[..<slash]
+                guard parents.insert(String(current)).inserted else { break }
+            }
         }
-        if hasDescendantSubtree {
-            return true
-        }
+        return parents
+    }
 
-        let hasDescendantFile = filePaths.contains { candidate in
-            candidate != rootPath && isDescendantOrSame(candidate, ancestorPath: rootPath)
-        }
-        if hasDescendantFile {
-            return true
-        }
-
-        return removals.contains { candidate in
-            candidate != rootPath && isDescendantOrSame(candidate, ancestorPath: rootPath)
+    /// A known folder is left to the more specific changes below it. A folder
+    /// the working set knows nothing in was created, renamed or moved in: macOS
+    /// reports a rename with the folder's path only, so the folder has to be
+    /// read whole to find what came with it.
+    private func newFolders(among folders: Set<String>, trackedPath: TrackedPath) async -> Set<String> {
+        do {
+            return try await db.foldersUnknownToWorkingSet(trackedPathId: trackedPath.id, folders: folders)
+        } catch {
+            logger.error("Failed looking up changed folders: \(error.localizedDescription, privacy: .public)")
+            return []
         }
     }
 
