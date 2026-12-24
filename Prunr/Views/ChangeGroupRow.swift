@@ -25,7 +25,7 @@ struct ChangeGroupRow: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     FittingTitle(title: group.rowTitle, shortTitle: group.rowShortTitle, font: .system(size: 13, weight: .semibold), isDimmed: group.isEstimated)
-                    if let subtitle {
+                    if let subtitle = subtitle() {
                         Text(subtitle)
                             .font(.system(size: 11).monospacedDigit())
                             .foregroundStyle(.secondary)
