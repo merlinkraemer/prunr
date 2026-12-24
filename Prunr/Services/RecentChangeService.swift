@@ -251,8 +251,8 @@ actor RecentChangeService {
     /// Each folder target is scanned and written on its own.
     static let maxSubtreeTargets = 192
     /// Single files and removals share one write, so a photo import or an
-    /// emptied Trash fits.
-    static let maxRefreshTargets = 5_000
+    /// emptied Trash fits: two full watcher batches.
+    static let maxRefreshTargets = 2_048
 
     private func refreshTargets(
         from changedPaths: Set<URL>,
