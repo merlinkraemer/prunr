@@ -35,20 +35,23 @@ enum FooterStatus: Equatable {
         updatedAt: Date? = nil
     ) -> FooterStatus {
         if let notice { return .notice(notice) }
+        // The day stands nowhere else on a group's page. Work shows as a ring beside it.
+        if let groupDay, !refreshFailed { return .groupDay(groupDay) }
+        if let work = work(scanText: scanText, scanProgress: scanProgress, isRefreshing: isRefreshing) { return work }
         if refreshFailed { return .refreshFailed }
-        if let scanText { return .scanning(scanText, progress: scanProgress) }
-        if isRefreshing { return .refreshing }
-        if groupDay == nil {
-            if let scanProblem, scanProblem != .scanFailed { return .scanProblem(scanProblem) }
-            if foldersNotReadable { return .foldersNotReadable }
-            if let scanProblem { return .scanProblem(scanProblem) }
-        }
+        // An update may be the cure for the problems below, and it can be dismissed.
         if updateAvailable { return .updateAvailable }
-        if let groupDay { return .groupDay(groupDay) }
+        if let scanProblem, scanProblem != .accessDenied { return .scanProblem(scanProblem) }
+        if foldersNotReadable || scanProblem == .accessDenied { return .foldersNotReadable }
         if preview != .live { return .preview(preview) }
         if let watchingSinceToday { return .watchingSince(watchingSinceToday) }
         if let updatedAt { return .updated(updatedAt) }
         return .none
+    }
+
+    static func work(scanText: String?, scanProgress: Double?, isRefreshing: Bool) -> FooterStatus? {
+        if let scanText { return .scanning(scanText, progress: scanProgress) }
+        return isRefreshing ? .refreshing : nil
     }
 
     enum Ring: Equatable {
@@ -70,9 +73,9 @@ enum FooterStatus: Equatable {
         case .refreshFailed: return "Couldn't refresh"
         case .scanning(let text, _): return text
         case .refreshing: return "Refreshing…"
-        case .scanProblem(.folderMissing(let name)): return "\(name) not found"
+        case .scanProblem(.folderMissing(let path)): return "\((path as NSString).lastPathComponent) not found"
         case .scanProblem(.scanFailed): return "Last full scan failed"
-        case .foldersNotReadable: return "Some folders not readable"
+        case .foldersNotReadable, .scanProblem(.accessDenied): return "Some folders not readable"
         case .updateAvailable: return "Update available"
         case .groupDay(let day): return EpisodeBuilder.dayLabel(for: day, calendar: calendar)
         case .preview(.sample): return "Sample data"

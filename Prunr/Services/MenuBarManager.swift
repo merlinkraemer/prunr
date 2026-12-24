@@ -724,11 +724,13 @@ final class MenuBarManager: NSObject {
     }
 
     /// Tracked folders that are not on disk right now, and since when.
-    private var missingFolders: [UUID: (name: String, since: Date)] = [:]
+    private var missingFolders: [UUID: (path: String, since: Date)] = [:]
     private var isCheckingMissingFolders = false
 
     enum FullScanProblem: Equatable {
-        case folderMissing(String)
+        case folderMissing(path: String)
+        /// The scan itself was refused, so access is the cure.
+        case accessDenied
         case scanFailed
     }
 
@@ -736,14 +738,16 @@ final class MenuBarManager: NSObject {
     /// for example around sleep, is retried without telling the user.
     var fullScanProblem: FullScanProblem? {
         if noBaseline { return nil }
-        if let name = missingFolders.values.map(\.name).min() { return .folderMissing(name) }
-        return consecutiveFailedFullScans >= 2 ? .scanFailed : nil
+        if let path = missingFolders.values.map(\.path).min() { return .folderMissing(path: path) }
+        guard consecutiveFailedFullScans >= 2 else { return nil }
+        return wasLastFullScanRefused ? .accessDenied : .scanFailed
     }
 
     private(set) var lastFullScanCompletedAt: Date?
     private var lastFullScanAttemptAt: Date?
     private var lastFailedPathRetryAt: Date?
     private(set) var consecutiveFailedFullScans = 0
+    private var wasLastFullScanRefused = false
     private(set) var lastAutomaticScanAt: Date?
     var lastDetectedChangeAt: Date?
     private(set) var lastManualRefreshAt: Date?
@@ -3218,15 +3222,20 @@ final class MenuBarManager: NSObject {
         fullScanWait(at: now, for: fullScanDebt) > 0
     }
 
-    /// Keeps a waiting timer unless the new one is due earlier, so repeated
-    /// bursts cannot push the scan back.
+    /// Before the first scan has succeeded, setup asks the user to start it.
     private func scheduleOwedFullScan() {
-        guard let debt = fullScanDebt else { return }
+        guard let debt = fullScanDebt, !noBaseline else { return }
         let settleDelay = min(
             Self.dirtyRootInitialDelay * pow(2, Double(dirtyRootConsecutiveCount)),
             Self.dirtyRootMaxDelay
         )
         let delay = max(settleDelay, debt.watcherWasBlind ? Self.watchGapScanDelay : 0, fullScanWait(for: debt))
+        armOwedFullScan(in: delay, reason: debt.reason, requestedByUser: false)
+    }
+
+    /// Keeps a waiting timer unless the new one is due earlier, so repeated
+    /// bursts cannot push the scan back.
+    private func armOwedFullScan(in delay: TimeInterval, reason: String, requestedByUser: Bool) {
         let fireDate = Date().addingTimeInterval(delay)
         if let owedFullScanAt, owedFullScanAt <= fireDate.addingTimeInterval(1) { return }
 
@@ -3235,17 +3244,17 @@ final class MenuBarManager: NSObject {
         owedFullScanAt = fireDate
         recentChangeRefreshScheduleCount += 1
         lastScheduledRecentChangeRefreshDelay = delay
-        Logger.fsEvents.notice("Owed full scan in \(Int(delay))s: reason=\(debt.reason, privacy: .public)")
+        Logger.fsEvents.notice("Owed full scan in \(Int(delay))s: reason=\(reason, privacy: .public)")
         owedFullScanTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(Int(delay * 1000)))
             guard !Task.isCancelled, let self else { return }
             self.owedFullScanTask = nil
             self.owedFullScanAt = nil
-            if let since = self.fullScanDebt?.since,
+            if !requestedByUser, let since = self.fullScanDebt?.since,
                self.isBurstRunning(since: since, atMost: Self.maxBurstWaitForScan) {
                 self.scheduleOwedFullScan()
             } else {
-                await self.performOwedFullScan()
+                await self.performOwedFullScan(requestedByUser: requestedByUser)
             }
         }
     }
@@ -3256,23 +3265,17 @@ final class MenuBarManager: NSObject {
         return now.timeIntervalSince(lastBurstAt) < Self.burstQuietTime && now.timeIntervalSince(since) < limit
     }
 
-    /// Someone waits for the answer, so only a scan that just ended holds this
-    /// one back. It still runs with background priority.
+    /// Someone waits for the answer, so this scan starts at once, or a few
+    /// minutes after the last one ended. It still runs with background priority.
     private func startOwedFullScanForUser() {
         guard let debt = fullScanDebt, !noBaseline else { return }
-        if let lastFullScanCompletedAt,
-           Date().timeIntervalSince(lastFullScanCompletedAt) < Self.refreshRescanPause { return }
         let canReadSomething = effectiveTrackedPaths(from: SettingsStore.shared.enabledTrackedPaths).contains {
             missingFolders[$0.id] == nil && debt.onlyPathIDs?.contains($0.id) != false
         }
         guard canReadSomething else { return }
 
-        cancelOwedFullScan()
-        owedFullScanTask = Task { @MainActor [weak self] in
-            guard !Task.isCancelled, let self else { return }
-            self.owedFullScanTask = nil
-            await self.performOwedFullScan(requestedByUser: true)
-        }
+        let sinceLastScan = lastFullScanCompletedAt.map { Date().timeIntervalSince($0) } ?? .infinity
+        armOwedFullScan(in: max(0, Self.refreshRescanPause - sinceLastScan), reason: debt.reason, requestedByUser: true)
     }
 
     func performOwedFullScan(requestedByUser: Bool = false) async {
@@ -3389,9 +3392,9 @@ final class MenuBarManager: NSObject {
         }.value
 
         let previous = missingFolders
-        var current: [UUID: (name: String, since: Date)] = [:]
+        var current: [UUID: (path: String, since: Date)] = [:]
         for trackedPath in trackedPaths where goneIDs.contains(trackedPath.id) {
-            current[trackedPath.id] = previous[trackedPath.id] ?? (name: folderName(from: trackedPath.url), since: Date())
+            current[trackedPath.id] = previous[trackedPath.id] ?? (path: trackedPath.url.path, since: Date())
         }
         guard Set(current.keys) != Set(previous.keys) else { return }
         missingFolders = current
@@ -3705,6 +3708,11 @@ final class MenuBarManager: NSObject {
 
     private func recordFullScanFailure(_ error: Error) {
         consecutiveFailedFullScans += 1
+        if let scanError = error as? ScanError, case .permissionDenied = scanError {
+            wasLastFullScanRefused = true
+        } else {
+            wasLastFullScanRefused = false
+        }
         let delay = failedScanBackoff(for: consecutiveFailedFullScans)
         perfMeter.recordScanOutcome(
             .failed,

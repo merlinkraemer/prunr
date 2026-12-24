@@ -1562,7 +1562,7 @@ struct MenuBarView: View {
                     onOpenGroup: openChangeGroup,
                     soleItemPath: soleItemPath(of:),
                     onReveal: revealPlace,
-                    onRetry: { Task { await manager.refreshChangeFeed() } }
+                    onRetry: { Task { await refreshNow() } }
                 )
             }
         }
@@ -1719,7 +1719,14 @@ struct MenuBarView: View {
             }
 
             HStack {
-                if let ring = status.ring {
+                if case .groupDay = status, let work = footerWork, let ring = work.ring {
+                    FooterProgressRing(ring: ring)
+                        .id(ring == .spinning)
+                        .frame(width: 26, height: 26)
+                        .help(work.text())
+                        .accessibilityElement()
+                        .accessibilityLabel(work.text())
+                } else if let ring = status.ring {
                     HStack(spacing: 7) {
                         FooterProgressRing(ring: ring)
                             .id(ring == .spinning)
@@ -1833,8 +1840,10 @@ struct MenuBarView: View {
         Task {
             if shownErrorMessage != nil {
                 await manager.loadInventory()
+                await manager.refreshChangeFeed()
+            } else {
+                await refreshNow()
             }
-            await manager.refreshChangeFeed()
         }
     }
 
@@ -1867,6 +1876,15 @@ struct MenuBarView: View {
         }
     }
 
+    private var footerWork: FooterStatus? {
+        let activity = manager.footerActivity
+        return FooterStatus.work(
+            scanText: activity.isFullScan ? activity.text : nil,
+            scanProgress: activity.progress,
+            isRefreshing: isRefreshing || manager.isUpdatingDrilldownIndex
+        )
+    }
+
     private var footerStatus: FooterStatus {
         let activity = manager.footerActivity
         return FooterStatus.resolve(
@@ -1887,12 +1905,23 @@ struct MenuBarView: View {
         )
     }
 
-    private func footerRetry(_ text: String, action: @escaping () -> Void) -> some View {
-        HStack(spacing: 4) {
-            Text(text)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+    private func footerRetry(
+        _ text: String,
+        onTapText: (() -> Void)? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        let label = Text(text)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+        return HStack(spacing: 4) {
+            if let onTapText {
+                Button(action: onTapText) { label }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Open Folder settings")
+            } else {
+                label
+            }
             Text("\u{00B7}")
                 .foregroundStyle(.tertiary)
             Button("Retry", action: action)
@@ -1908,14 +1937,18 @@ struct MenuBarView: View {
         switch status {
         case .refreshFailed:
             footerRetry(status.text(), action: retryAfterFailure)
-        case .scanProblem(let problem):
+        case .scanProblem(.folderMissing(let path)):
+            footerRetry(status.text(), onTapText: closePopoverAndOpenFolderSettings, action: retryFullScan)
+                .help("""
+                    Prunr can't find \(path). If it is on an external drive, connect it. \
+                    If you renamed it, rename it back to keep its history, or choose it again in Settings.
+                    """)
+        case .scanProblem(.scanFailed):
             footerRetry(status.text(), action: retryFullScan)
-                .help(problem == .scanFailed
-                    ? "The last full scans did not finish. Prunr keeps trying on its own."
-                    : "Prunr can't find this folder. If it is on an external drive, connect it.")
+                .help("The last full scans did not finish. Prunr keeps trying on its own.")
         case .scanning, .refreshing:
             EmptyView()
-        case .foldersNotReadable:
+        case .foldersNotReadable, .scanProblem(.accessDenied):
             Button(action: closePopoverAndOpenFolderSettings) {
                 HStack(spacing: 6) {
                     Image(systemName: "exclamationmark.triangle.fill")
