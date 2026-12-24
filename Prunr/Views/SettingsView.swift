@@ -160,11 +160,11 @@ private struct GeneralSettingsTab: View {
 
     private var updateStatusText: String? {
         guard isUpdaterAvailable, let manager else { return nil }
-        if manager.isUpdateAvailable, let version = manager.availableUpdateShortVersion {
-            return "Version \(version) is available."
-        }
-        guard let lastCheck = manager.lastUpdateCheckDate else { return "Not checked yet." }
-        return "Up to date. Last checked \(SettingsDates.relative(lastCheck))."
+        return UpdateCheckRecord.statusText(
+            record: manager.lastUpdateCheck,
+            lastCheck: manager.lastUpdateCheckDate,
+            format: SettingsDates.relative
+        )
     }
 
     var body: some View {

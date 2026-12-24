@@ -169,6 +169,8 @@ final class MenuBarManager: NSObject {
     var isUpdaterAvailable = false
     var isUpdateAvailable = false
     private(set) var availableUpdateShortVersion: String?
+    /// How the last finished update check of this build ended, kept across launches.
+    private(set) var lastUpdateCheck = UpdateCheckRecord.stored(installedBuild: MenuBarManager.installedBuild)
     private var dismissedUpdateBannerToken: String?
 
     private static let dismissedUpdateBannerTokenKey = "dismissedUpdateBannerToken"
@@ -1021,7 +1023,10 @@ final class MenuBarManager: NSObject {
         updaterSettings = settings
         isUpdaterAvailable = true
         checkForUpdatesMenuItem?.isEnabled = true
-        notifyUpdateNotAvailable()
+        // Nothing was checked yet, so the last result and the dismissed notice stay.
+        isUpdateAvailable = false
+        availableUpdateShortVersion = nil
+        availableUpdateBuildVersion = nil
     }
 
     func disableUpdater() {
@@ -1042,6 +1047,7 @@ final class MenuBarManager: NSObject {
         availableUpdateShortVersion = shortVersion
         availableUpdateBuildVersion = buildVersion
         isUpdateAvailable = true
+        recordUpdateCheck(.found, version: shortVersion)
     }
 
     func notifyUpdateNotAvailable() {
@@ -1050,6 +1056,28 @@ final class MenuBarManager: NSObject {
         availableUpdateBuildVersion = nil
         dismissedUpdateBannerToken = nil
         UserDefaults.standard.removeObject(forKey: Self.dismissedUpdateBannerTokenKey)
+        recordUpdateCheck(.upToDate)
+    }
+
+    /// A failed check says nothing new, so an update found before stays known.
+    func notifyUpdateCheckFailed() {
+        guard lastUpdateCheck?.result != .found else { return }
+        recordUpdateCheck(.failed)
+    }
+
+    private func recordUpdateCheck(_ result: UpdateCheckRecord.Result, version: String? = nil) {
+        let record = UpdateCheckRecord(
+            installedBuild: Self.installedBuild,
+            result: result,
+            version: version,
+            checkedAt: Date()
+        )
+        record.store()
+        lastUpdateCheck = record
+    }
+
+    private static var installedBuild: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
     }
 
     private func isAlreadyOnOrNewerThanUpdate(shortVersion: String, buildVersion: String) -> Bool {
@@ -2590,8 +2618,8 @@ final class MenuBarManager: NSObject {
         }
     }
 
-    private func maybeCheckForUpdatesInBackgroundWhenOpeningPanel() {
-        guard isUpdaterAvailable, !isUpdateAvailable,
+    func maybeCheckForUpdatesInBackgroundWhenOpeningPanel() {
+        guard isUpdaterAvailable, automaticallyChecksForUpdates, !isUpdateAvailable,
               let checkForUpdatesInBackgroundHandler else {
             return
         }

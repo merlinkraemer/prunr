@@ -3,6 +3,61 @@ import SwiftUI
 import ServiceManagement
 import OSLog
 
+/// How the last finished check for updates ended. Sparkle itself keeps only a
+/// date, which it also sets when a check fails.
+struct UpdateCheckRecord: Codable, Equatable {
+    enum Result: String, Codable {
+        case found
+        case upToDate
+        case failed
+    }
+
+    static let defaultsKey = "lastUpdateCheckResult"
+
+    let installedBuild: String
+    let result: Result
+    /// The version that was found.
+    let version: String?
+    let checkedAt: Date
+
+    /// A result from before an update says nothing about the build that runs now.
+    static func stored(installedBuild: String, defaults: UserDefaults = .standard) -> UpdateCheckRecord? {
+        guard let data = defaults.data(forKey: defaultsKey),
+              let record = try? JSONDecoder().decode(UpdateCheckRecord.self, from: data),
+              record.installedBuild == installedBuild else { return nil }
+        return record
+    }
+
+    func store(defaults: UserDefaults = .standard) {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        defaults.set(data, forKey: Self.defaultsKey)
+    }
+
+    /// Sparkle reports "no update" as an error too (SUNoUpdateError).
+    static func isFailedCheck(_ error: NSError) -> Bool {
+        !(error.domain == "SUSparkleErrorDomain" && error.code == 1001)
+    }
+
+    /// `lastCheck` is Sparkle's own date, for checks without a stored result.
+    static func statusText(
+        record: UpdateCheckRecord?,
+        lastCheck: Date?,
+        format: (Date) -> String
+    ) -> String {
+        guard let record else {
+            return lastCheck.map { "Last checked \(format($0))." } ?? "Not checked yet."
+        }
+        switch record.result {
+        case .found:
+            return record.version.map { "Version \($0) is available." } ?? "An update is available."
+        case .upToDate:
+            return "Up to date. Last checked \(format(record.checkedAt))."
+        case .failed:
+            return "Could not check for updates. Last tried \(format(record.checkedAt))."
+        }
+    }
+}
+
 /// Observable settings store managing user preferences via UserDefaults
 @MainActor
 @Observable
