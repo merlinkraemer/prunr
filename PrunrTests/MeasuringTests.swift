@@ -450,7 +450,8 @@ final class MeasuringTests: PrunrTestCase {
     // MARK: - Access given and taken
 
     func testFolderReadForTheFirstTimeIsNotGrowth() async throws {
-        for folder in ["Library/Messages", ".Trash"] {
+        // What lands in the Trash without a loss elsewhere came from outside the folder.
+        for (folder, growth) in [("Library/Messages", 2), (".Trash", 0)] {
             try await withHome { home in
                 try home.write("Documents/notes.txt", units: 1)
                 try home.write("\(folder)/old.mov", units: 4)
@@ -464,16 +465,18 @@ final class MeasuringTests: PrunrTestCase {
                 try await home.scan()
                 feed = try await home.feed()
                 XCTAssertEqual(feed, .nothing, folder)
-                let measured = try await home.measured()
+                var measured = try await home.measured()
                 XCTAssertEqual(measured, 5, folder)
 
                 try home.write("\(folder)/new.mov", units: 2)
                 try await home.watch("\(folder)/new.mov")
                 feed = try await home.feed()
-                XCTAssertEqual(feed.week, 2, "\(folder): from then on it counts")
+                XCTAssertEqual(feed.week, growth, "\(folder): from then on it counts")
+                measured = try await home.measured()
+                XCTAssertEqual(measured, 7, folder)
                 try await home.scan()
                 feed = try await home.feed()
-                XCTAssertEqual(feed.week, 2, folder)
+                XCTAssertEqual(feed.week, growth, folder)
             }
         }
     }
