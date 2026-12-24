@@ -9,6 +9,9 @@ import { listFeedback } from "./feedback-store.js";
 const store = new Map();
 const ttls = new Map();
 const sortedIds = [];
+const receivedAt = new Map();
+const withoutTimeLimit = new Set();
+let afterGet = null;
 const sentEmails = [];
 let brevoShouldFail = false;
 
@@ -18,6 +21,7 @@ function jsonResponse(result, status = 200) {
 
 function installFetchMock() {
   global.fetch = async (url, options = {}) => {
+    if (!(options.signal instanceof AbortSignal)) withoutTimeLimit.add(url);
     if (url === "https://api.brevo.com/v3/smtp/email") {
       sentEmails.push(JSON.parse(options.body));
       return { ok: !brevoShouldFail, status: brevoShouldFail ? 503 : 201, json: async () => ({}) };
@@ -28,6 +32,11 @@ function installFetchMock() {
       for (const [command, ...args] of commands) {
         if (command === "SET") store.set(args[0], args[1]);
         if (command === "ZADD" && !sortedIds.includes(args[2])) sortedIds.push(args[2]);
+        if (command === "ZADD") receivedAt.set(args[2], args[1]);
+        if (command === "ZREMRANGEBYSCORE") {
+          const old = sortedIds.filter((id) => receivedAt.get(id) >= args[1] && receivedAt.get(id) <= args[2]);
+          for (const id of old) sortedIds.splice(sortedIds.indexOf(id), 1);
+        }
       }
       return { ok: true, status: 200, json: async () => commands.map(() => ({ result: "OK" })) };
     }
@@ -36,12 +45,17 @@ function installFetchMock() {
     const [command, ...args] = JSON.parse(options.body);
     if (command === "SET") {
       if (args.includes("NX") && store.has(args[0])) return jsonResponse(null);
+      if (args.includes("XX") && !store.has(args[0])) return jsonResponse(null);
       store.set(args[0], args[1]);
       if (args.includes("EX")) ttls.set(args[0], args[args.indexOf("EX") + 1]);
       return jsonResponse("OK");
     }
     if (command === "TTL") return jsonResponse(ttls.get(args[0]) ?? -1);
-    if (command === "GET") return jsonResponse(store.get(args[0]) ?? null);
+    if (command === "GET") {
+      const value = store.get(args[0]) ?? null;
+      afterGet?.(args[0]);
+      return jsonResponse(value);
+    }
     if (command === "INCR") {
       const value = Number(store.get(args[0]) || 0) + 1;
       store.set(args[0], String(value));
@@ -325,6 +339,41 @@ test("a Brevo outage does not make an already-persisted submission retry", async
     query: { id: res.body.id },
   }, detailResponse);
   assert.equal(detailResponse.body.feedback.notificationStatus, "failed");
+});
+
+test("no call to the store or Brevo can hang a submission", async () => {
+  resetStore();
+  withoutTimeLimit.clear();
+  assert.equal((await submitFrom("198.51.100.20", uuid(1))).statusCode, 202);
+  assert.deepEqual([...withoutTimeLimit], []);
+});
+
+test("triage does not bring back a record that expires meanwhile", async () => {
+  resetStore();
+  const { body } = await submitFrom("198.51.100.21", uuid(1));
+  afterGet = (key) => store.delete(key);
+  const res = response();
+  try {
+    await agentDetailHandler({
+      method: "PATCH",
+      headers: { authorization: "Bearer agent-token" },
+      query: { id: body.id },
+      body: { status: "resolved" },
+    }, res);
+  } finally { afterGet = null; }
+  assert.equal(res.statusCode, 404);
+  assert.equal(store.has(`feedback:${body.id}`), false);
+});
+
+test("ids of records older than 90 days leave the list", async () => {
+  resetStore();
+  const day = 24 * 60 * 60 * 1000;
+  for (const [id, age] of [[uuid(70), 91], [uuid(71), 89]]) {
+    sortedIds.push(id);
+    receivedAt.set(id, Date.now() - age * day);
+  }
+  const { body } = await submitFrom("198.51.100.22", uuid(1));
+  assert.deepEqual(sortedIds, [uuid(71), body.id]);
 });
 
 test("filtered pagination preserves matches from a partially matching chunk", async () => {

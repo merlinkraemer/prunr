@@ -8,6 +8,7 @@ import { checkSubmissionRateLimit, createFeedback, senderAddress, updateNotifica
 
 const DEFAULT_NOTIFY_EMAIL = "merlinkraemer@gmail.com";
 
+const EMAIL_TIMEOUT_MS = 8_000;
 const MAX_BODY_BYTES = 350 * 1024;
 const MAX_DIAGNOSTICS_BYTES = 200 * 1024;
 const MAX_MESSAGE_LENGTH = 10_000;
@@ -136,6 +137,7 @@ async function sendBrevoEmail(apiKey, payload) {
     method: "POST",
     headers: brevoHeaders(apiKey),
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS),
   });
 
   if (response.ok) return;

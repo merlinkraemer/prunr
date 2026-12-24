@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 const FEEDBACK_TTL_SECONDS = 90 * 24 * 60 * 60;
 const INDEX_KEY = "feedback:received";
 const MAX_INDEX_ENTRIES = 1_000;
+const STORE_TIMEOUT_MS = 5_000;
 const RATE_LIMIT_WINDOW_SECONDS = 15 * 60;
 const RATE_LIMIT_MAX_SUBMISSIONS = 5;
 const IP_RATE_LIMIT_MAX_SUBMISSIONS = 10;
@@ -27,6 +28,7 @@ export async function redisCommand(...command) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify(command),
+    signal: AbortSignal.timeout(STORE_TIMEOUT_MS),
   });
 
   if (!response.ok) throw new Error(`Feedback storage request failed (${response.status}).`);
@@ -35,7 +37,7 @@ export async function redisCommand(...command) {
   return payload.result;
 }
 
-export async function redisTransaction(commands) {
+export async function redisTransaction(commands, timeoutMs = STORE_TIMEOUT_MS) {
   const { url, token } = redisConfig();
   const response = await fetch(`${url}/multi-exec`, {
     method: "POST",
@@ -44,6 +46,7 @@ export async function redisTransaction(commands) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify(commands),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
   if (!response.ok) throw new Error(`Feedback storage transaction failed (${response.status}).`);
@@ -125,6 +128,7 @@ export async function createFeedback(record) {
   await redisTransaction([
     ["SET", key, JSON.stringify(record), "EX", FEEDBACK_TTL_SECONDS],
     ["ZADD", INDEX_KEY, Date.parse(record.receivedAt), record.id],
+    ["ZREMRANGEBYSCORE", INDEX_KEY, 0, Date.parse(record.receivedAt) - FEEDBACK_TTL_SECONDS * 1000],
     ["ZREMRANGEBYRANK", INDEX_KEY, 0, -(MAX_INDEX_ENTRIES + 1)],
   ]);
 }
@@ -157,8 +161,9 @@ export async function updateFeedback(id, changes) {
   const record = await getFeedback(id);
   if (!record) return null;
   const updated = { ...record, ...changes, updatedAt: new Date().toISOString() };
-  await redisCommand("SET", feedbackKey(id), JSON.stringify(updated), "KEEPTTL");
-  return updated;
+  // XX: a record that expired since the read must not come back without an expiry.
+  const saved = await redisCommand("SET", feedbackKey(id), JSON.stringify(updated), "XX", "KEEPTTL");
+  return saved ? updated : null;
 }
 
 export async function updateNotificationStatus(id, notificationStatus) {

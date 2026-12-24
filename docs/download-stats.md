@@ -5,7 +5,7 @@ It counts the click in Vercel KV / Upstash Redis (the feedback store) and
 302-redirects to the latest release's `-macos.dmg` (the GitHub lookup is cached
 for 5 minutes per function instance; on failure it redirects to
 `https://github.com/merlinkraemer/prunr/releases/latest`). A storage failure
-never blocks the download.
+never blocks the download, a slow store delays it by 1.5 seconds at most.
 
 ## Tagging links
 
