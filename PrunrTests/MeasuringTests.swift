@@ -96,7 +96,7 @@ final class MeasuringTests: PrunrTestCase {
                 week: Int(feed.weekNetBytes / unit),
                 rows: feed.episodes.map {
                     "\($0.title) \($0.netBytes / unit)" + ($0.isMovedToTrash ? " moved to Trash" : "")
-                }.sorted()
+                }
             )
         }
 
@@ -109,7 +109,13 @@ final class MeasuringTests: PrunrTestCase {
 
     private struct Feed: Equatable {
         let week: Int
+        /// In alphabetical order.
         let rows: [String]
+
+        init(week: Int, rows: [String]) {
+            self.week = week
+            self.rows = rows.sorted()
+        }
 
         static let nothing = Feed(week: 0, rows: [])
     }
