@@ -13,11 +13,14 @@ final class MeasuringTests: PrunrTestCase {
     private final class Home: @unchecked Sendable {
         let url: URL
         let trackedPath: TrackedPath
+        private let dateFile: (URL) throws -> Void
         private let files = FileManager.default
         private var ageHours = 1
 
-        init(url: URL, trackedPathId: UUID) {
+        /// `dateFile` makes a written file older than the history a first scan rebuilds.
+        init(url: URL, trackedPathId: UUID, dateFile: @escaping (URL) throws -> Void) {
             self.url = url
+            self.dateFile = dateFile
             trackedPath = TrackedPath(id: trackedPathId, url: url, displayName: "Home")
         }
 
@@ -29,8 +32,7 @@ final class MeasuringTests: PrunrTestCase {
             let file = path(relative)
             try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(repeating: 0x5A, count: units * MeasuringTests.unit).write(to: file)
-            let old = Date().addingTimeInterval(-60 * 24 * 60 * 60)
-            try files.setAttributes([.creationDate: old, .modificationDate: old], ofItemAtPath: file.path)
+            try dateFile(file)
         }
 
         func move(_ relative: String, to target: String) throws {
@@ -121,7 +123,7 @@ final class MeasuringTests: PrunrTestCase {
                 UnitResolver.defaultHome = productionHome
                 self.removeUnlocking(url)
             }
-            try await body(Home(url: url, trackedPathId: trackedPathId))
+            try await body(Home(url: url, trackedPathId: trackedPathId, dateFile: self.dateBeforeHistory))
         }
     }
 
@@ -163,14 +165,14 @@ final class MeasuringTests: PrunrTestCase {
             try home.move("Movies/Trip", to: ".Trash/Trip")
             try await home.watch("Movies/Trip", ".Trash/Trip")
             var feed = try await home.feed()
-            XCTAssertEqual(feed, Feed(week: 0, rows: ["Movies · Trip -2 moved to Trash"]))
+            XCTAssertEqual(feed, Feed(week: 0, rows: ["Trip · Movies -2 moved to Trash"]))
             try await home.scan()
             feed = try await home.feed()
-            XCTAssertEqual(feed, Feed(week: 0, rows: ["Movies · Trip -2 moved to Trash"]), "a full scan agrees")
+            XCTAssertEqual(feed, Feed(week: 0, rows: ["Trip · Movies -2 moved to Trash"]), "a full scan agrees")
 
             try home.delete(".Trash/Trip")
             try await home.watch(".Trash/Trip", ".Trash/Trip/clip.mov")
-            let emptied = Feed(week: -2, rows: ["Movies · Trip -2 moved to Trash", "Trash emptied -2"])
+            let emptied = Feed(week: -2, rows: ["Trip · Movies -2 moved to Trash", "Trash emptied -2"])
             feed = try await home.feed()
             XCTAssertEqual(feed, emptied)
             try await home.scan()
@@ -189,11 +191,11 @@ final class MeasuringTests: PrunrTestCase {
             try home.move("Movies/Trip", to: ".Trash/Trip")
             try await home.scan()
             var feed = try await home.feed()
-            XCTAssertEqual(feed, Feed(week: 0, rows: ["Movies · Trip -2 moved to Trash"]))
+            XCTAssertEqual(feed, Feed(week: 0, rows: ["Trip · Movies -2 moved to Trash"]))
             try home.delete(".Trash/Trip")
             try await home.scan()
             feed = try await home.feed()
-            XCTAssertEqual(feed, Feed(week: -2, rows: ["Movies · Trip -2 moved to Trash", "Trash emptied -2"]))
+            XCTAssertEqual(feed, Feed(week: -2, rows: ["Trip · Movies -2 moved to Trash", "Trash emptied -2"]))
         }
     }
 
@@ -229,7 +231,7 @@ final class MeasuringTests: PrunrTestCase {
             try home.write("Movies/Trip 2026/cut.mov", units: 1)
             try await home.watch("Movies/Trip", "Movies/Trip 2026", "Movies/Trip 2026/cut.mov")
             var feed = try await home.feed()
-            XCTAssertEqual(feed, Feed(week: 1, rows: ["Movies · Trip -3", "Movies · Trip 2026 4"]))
+            XCTAssertEqual(feed, Feed(week: 1, rows: ["Trip · Movies -3", "Trip 2026 · Movies 4"]))
 
             try home.move("Movies/Trip 2026", to: ".Trash/Trip 2026")
             try await home.watch("Movies/Trip 2026", ".Trash/Trip 2026")
@@ -267,13 +269,13 @@ final class MeasuringTests: PrunrTestCase {
             try home.move("Movies/Trip", to: ".Trash/Trip")
             try await home.watch("Movies/Trip", ".Trash/Trip")
             feed = try await home.feed()
-            XCTAssertEqual(feed, Feed(week: 0, rows: ["Movies · Trip -2 moved to Trash"]))
+            XCTAssertEqual(feed, Feed(week: 0, rows: ["Trip · Movies -2 moved to Trash"]))
             try home.delete(".Trash/Trip")
             try home.delete(".Trash/old.iso")
             try await home.watch(".Trash/Trip", ".Trash/old.iso")
             try await home.scan()
             feed = try await home.feed()
-            XCTAssertEqual(feed, Feed(week: -5, rows: ["Movies · Trip -2 moved to Trash", "Trash emptied -5"]))
+            XCTAssertEqual(feed, Feed(week: -5, rows: ["Trip · Movies -2 moved to Trash", "Trash emptied -5"]))
         }
     }
 
@@ -300,7 +302,7 @@ final class MeasuringTests: PrunrTestCase {
 
             try await home.scan()
             let feed = try await home.feed()
-            XCTAssertEqual(feed, Feed(week: 0, rows: ["Movies · Trip -2 moved to Trash"]))
+            XCTAssertEqual(feed, Feed(week: 0, rows: ["Trip · Movies -2 moved to Trash"]))
         }
     }
 
@@ -347,10 +349,10 @@ final class MeasuringTests: PrunrTestCase {
             try await home.watch("Games", "Games/Big Game", "Games/Big Game/installed.json")
 
             var feed = try await home.feed()
-            XCTAssertEqual(feed, Feed(week: 5, rows: ["Games · Big Game 5"]))
+            XCTAssertEqual(feed, Feed(week: 5, rows: ["Big Game · Games 5"]))
             try await home.scan()
             feed = try await home.feed()
-            XCTAssertEqual(feed, Feed(week: 5, rows: ["Games · Big Game 5"]))
+            XCTAssertEqual(feed, Feed(week: 5, rows: ["Big Game · Games 5"]))
         }
     }
 
