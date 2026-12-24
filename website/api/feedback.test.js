@@ -7,6 +7,7 @@ import agentDetailHandler from "./agent/feedback/[id].js";
 import { listFeedback } from "./feedback-store.js";
 
 const store = new Map();
+const ttls = new Map();
 const sortedIds = [];
 const sentEmails = [];
 let brevoShouldFail = false;
@@ -34,16 +35,23 @@ function installFetchMock() {
     assert.equal(url, "https://kv.example.test");
     const [command, ...args] = JSON.parse(options.body);
     if (command === "SET") {
+      if (args.includes("NX") && store.has(args[0])) return jsonResponse(null);
       store.set(args[0], args[1]);
+      if (args.includes("EX")) ttls.set(args[0], args[args.indexOf("EX") + 1]);
       return jsonResponse("OK");
     }
+    if (command === "TTL") return jsonResponse(ttls.get(args[0]) ?? -1);
     if (command === "GET") return jsonResponse(store.get(args[0]) ?? null);
     if (command === "INCR") {
       const value = Number(store.get(args[0]) || 0) + 1;
       store.set(args[0], String(value));
       return jsonResponse(value);
     }
-    if (command === "EXPIRE" || command === "ZREMRANGEBYRANK") return jsonResponse(1);
+    if (command === "EXPIRE") {
+      ttls.set(args[0], args[1]);
+      return jsonResponse(1);
+    }
+    if (command === "ZREMRANGEBYRANK") return jsonResponse(1);
     if (command === "ZADD") {
       if (!sortedIds.includes(args[2])) sortedIds.push(args[2]);
       return jsonResponse(1);
@@ -205,6 +213,99 @@ test("a noisy installation is rate limited before another email is sent", async 
   const res = response();
   await feedbackHandler(feedbackRequest({ installId, message: "Too many" }), res);
   assert.equal(res.statusCode, 429);
+});
+
+// --- rate limit ---
+const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const rateKeys = () => [...store.keys()].filter((key) => key.startsWith("feedback:rate:"));
+
+function resetStore() {
+  store.clear();
+  ttls.clear();
+  sortedIds.length = 0;
+  sentEmails.length = 0;
+}
+
+// The short windows end, the daily ones keep running.
+function passShortWindows() {
+  for (const key of rateKeys()) {
+    if (ttls.get(key) < 24 * 60 * 60) { store.delete(key); ttls.delete(key); }
+  }
+}
+
+async function submitFrom(ip, installId) {
+  const res = response();
+  await feedbackHandler({ ...feedbackRequest({ installId }), headers: { "x-forwarded-for": ip } }, res);
+  return res;
+}
+
+test("one sender's refused requests do not switch off feedback for everyone", async () => {
+  resetStore();
+  let accepted = 0;
+  for (let n = 0; n < 200; n += 1) accepted += (await submitFrom("198.51.100.1", uuid(n))).statusCode === 202;
+  assert.equal(accepted, 10);
+  assert.equal(sentEmails.length, 10);
+  assert.equal((await submitFrom("198.51.100.2", uuid(999))).statusCode, 202);
+});
+
+test("one sender cannot use up the shared daily limit by waiting out the short window", async () => {
+  resetStore();
+  let accepted = 0;
+  for (let n = 0; n < 960; n += 1) {
+    if (n % 10 === 0) passShortWindows();
+    accepted += (await submitFrom("198.51.100.1", uuid(n))).statusCode === 202;
+  }
+  assert.equal(accepted, 40);
+  passShortWindows();
+  assert.equal((await submitFrom("198.51.100.2", uuid(9999))).statusCode, 202);
+});
+
+test("a refused installation does not use up the limit of its shared address", async () => {
+  resetStore();
+  for (let n = 0; n < 50; n += 1) await submitFrom("198.51.100.3", uuid(1));
+  assert.equal((await submitFrom("198.51.100.3", uuid(2))).statusCode, 202);
+});
+
+test("the shared daily limit refuses with Retry-After and is logged", async () => {
+  resetStore();
+  store.set("feedback:rate:global", "200");
+  ttls.set("feedback:rate:global", 3_600);
+  const errors = [];
+  const originalError = console.error;
+  console.error = (...args) => errors.push(args.join(" "));
+  let res;
+  try { res = await submitFrom("198.51.100.4", uuid(1)); } finally { console.error = originalError; }
+  assert.equal(res.statusCode, 429);
+  assert.equal(res.headers["Retry-After"], "3600");
+  assert.ok(errors.some((line) => line.includes("feedback:rate:global")));
+});
+
+test("no rate limit counter can outlive its window", async () => {
+  resetStore();
+  await submitFrom("198.51.100.5", uuid(1));
+  assert.ok(rateKeys().length >= 3);
+  for (const key of rateKeys()) assert.ok(ttls.get(key) > 0, `${key} never expires`);
+
+  // Left behind without an expiry by the old code: the next refusal repairs it.
+  store.set("feedback:rate:global", "5000");
+  ttls.delete("feedback:rate:global");
+  assert.equal((await submitFrom("198.51.100.6", uuid(2))).statusCode, 429);
+  assert.equal(ttls.get("feedback:rate:global"), 24 * 60 * 60);
+});
+
+test("feedback limits hold no raw address and count an IPv6 /64 as one sender", async () => {
+  resetStore();
+  for (let n = 0; n < 10; n += 1) assert.equal((await submitFrom(`2001:db8:1:2::${n + 1}`, uuid(n))).statusCode, 202);
+  assert.equal((await submitFrom("2001:db8:1:2:ffff::9", uuid(50))).statusCode, 429);
+  assert.equal((await submitFrom("2001:db8:1:3::1", uuid(51))).statusCode, 202);
+  for (const key of rateKeys()) assert.equal(key.includes("2001"), false, key);
+});
+
+test("IPv4 senders written as IPv6 do not share one limit", async () => {
+  resetStore();
+  for (let n = 0; n < 11; n += 1) await submitFrom("::ffff:203.0.113.7", uuid(n));
+  assert.equal((await submitFrom("::ffff:203.0.113.8", uuid(50))).statusCode, 202);
+  assert.equal((await submitFrom("203.0.113.7", uuid(51))).statusCode, 429);
 });
 
 test("a Brevo outage does not make an already-persisted submission retry", async () => {

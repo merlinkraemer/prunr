@@ -14,12 +14,30 @@ KV_REST_API_TOKEN=…
 FEEDBACK_AGENT_TOKEN=<long, separate random secret>
 ```
 
-`BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`, `NOTIFY_EMAIL`, and
-`FEEDBACK_SHARED_TOKEN` remain as they are. The feedback endpoint fails closed
+`BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` and `NOTIFY_EMAIL`
+remain as they are. The feedback endpoint fails closed
 if KV is unavailable: it does not send an email that the agent cannot retrieve.
 Once feedback is accepted, a transient Brevo failure is recorded as
 `notificationStatus: "failed"` rather than asking the app to retry and duplicate
 the feedback record.
+
+`FEEDBACK_SHARED_TOKEN` is required and must be the value the app ships, see
+`docs/security-cleanup-2026-12-08.md`.
+
+## Limits
+
+| Who | Limit |
+|---|---|
+| One installation | 5 per 15 minutes |
+| One address (IPv6: one /64) | 10 per 15 minutes and 40 per day |
+| Everyone together | 200 per day |
+
+They are checked in this order and stop at the first refusal, so a refused
+sender does not use up the shared limit. A refusal is 429 with `Retry-After`.
+When the shared limit refuses, the Vercel log says `Shared limit reached`. The
+counters hold a short hash of the address, for a day at most.
+
+## Token
 
 Keep `FEEDBACK_AGENT_TOKEN` only in the CLI agent's environment; it is not the
 app's public feedback token.

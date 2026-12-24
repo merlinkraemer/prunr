@@ -1,10 +1,14 @@
+import { createHash } from "node:crypto";
+
 const FEEDBACK_TTL_SECONDS = 90 * 24 * 60 * 60;
 const INDEX_KEY = "feedback:received";
 const MAX_INDEX_ENTRIES = 1_000;
 const RATE_LIMIT_WINDOW_SECONDS = 15 * 60;
 const RATE_LIMIT_MAX_SUBMISSIONS = 5;
 const IP_RATE_LIMIT_MAX_SUBMISSIONS = 10;
-const GLOBAL_RATE_LIMIT_WINDOW_SECONDS = 24 * 60 * 60;
+const DAY_SECONDS = 24 * 60 * 60;
+// Without a daily cap one address could still use up the shared limit, 10 per window at a time.
+const IP_DAILY_LIMIT_MAX_SUBMISSIONS = 40;
 const GLOBAL_RATE_LIMIT_MAX_SUBMISSIONS = 200;
 
 function redisConfig() {
@@ -61,21 +65,59 @@ export function feedbackSummary(record) {
   };
 }
 
-async function incrementRateLimit(key, windowSeconds) {
-  const count = await redisCommand("INCR", key);
-  if (count === 1) await redisCommand("EXPIRE", key, windowSeconds);
-  return count;
+// Rate limit keys hold this short hash, never the address or email itself.
+export function digest(value) {
+  return createHash("sha256").update(value).digest("hex").slice(0, 32);
 }
 
-export async function checkSubmissionRateLimit(installId, sourceIp) {
-  const [installCount, ipCount, globalCount] = await Promise.all([
-    incrementRateLimit(`feedback:rate:install:${installId}`, RATE_LIMIT_WINDOW_SECONDS),
-    incrementRateLimit(`feedback:rate:ip:${sourceIp || "unknown"}`, RATE_LIMIT_WINDOW_SECONDS),
-    incrementRateLimit("feedback:rate:global", GLOBAL_RATE_LIMIT_WINDOW_SECONDS),
+export function senderAddress(req) {
+  const forwarded = req.headers?.["x-forwarded-for"];
+  if (typeof forwarded !== "string") return "unknown";
+  const ip = forwarded.split(",", 1)[0].trim().replace(/^::ffff:(?=[\d.]+$)/i, "");
+  if (!/^[0-9a-f:.]{1,64}$/i.test(ip)) return "unknown";
+  // IPv6: one client usually holds a whole /64, so limit by that prefix.
+  if (ip.includes(":")) {
+    const [head, tail = ""] = ip.toLowerCase().split("::");
+    const left = head ? head.split(":") : [];
+    const right = tail ? tail.split(":") : [];
+    const groups = ip.includes("::") ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
+    return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+  }
+  return ip;
+}
+
+async function hit(key, windowSeconds, max) {
+  // SET NX EX seeds the window with its TTL first; INCR keeps that TTL, so no key outlives its window.
+  await redisCommand("SET", key, 0, "EX", windowSeconds, "NX");
+  const count = Number(await redisCommand("INCR", key));
+  if (count <= max) return 0;
+  const ttl = Number(await redisCommand("TTL", key));
+  // The key can expire between SET and INCR, leaving INCR's fresh key without a TTL: repair it.
+  if (ttl < 0) await redisCommand("EXPIRE", key, windowSeconds);
+  return ttl > 0 ? ttl : windowSeconds;
+}
+
+// Takes [key, windowSeconds, max] and returns 0 when all allow it, otherwise the Retry-After seconds.
+// Checked in order, stopping at the first refusal, so list the shared limit last:
+// a refused sender then never counts toward it and cannot exhaust it for everyone.
+export async function firstRefusal(limits) {
+  for (const [key, windowSeconds, max] of limits) {
+    const wait = await hit(key, windowSeconds, max);
+    if (wait === 0) continue;
+    if (key.endsWith(":global")) console.error(`Shared limit reached, refusing everyone for ${wait}s:`, key);
+    return wait;
+  }
+  return 0;
+}
+
+export function checkSubmissionRateLimit(installId, address) {
+  const sender = digest(address);
+  return firstRefusal([
+    [`feedback:rate:install:${installId}`, RATE_LIMIT_WINDOW_SECONDS, RATE_LIMIT_MAX_SUBMISSIONS],
+    [`feedback:rate:ip:${sender}`, RATE_LIMIT_WINDOW_SECONDS, IP_RATE_LIMIT_MAX_SUBMISSIONS],
+    [`feedback:rate:ip-day:${sender}`, DAY_SECONDS, IP_DAILY_LIMIT_MAX_SUBMISSIONS],
+    ["feedback:rate:global", DAY_SECONDS, GLOBAL_RATE_LIMIT_MAX_SUBMISSIONS],
   ]);
-  return installCount <= RATE_LIMIT_MAX_SUBMISSIONS
-    && ipCount <= IP_RATE_LIMIT_MAX_SUBMISSIONS
-    && globalCount <= GLOBAL_RATE_LIMIT_MAX_SUBMISSIONS;
 }
 
 export async function createFeedback(record) {

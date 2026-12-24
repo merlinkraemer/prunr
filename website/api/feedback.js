@@ -4,7 +4,7 @@
 // it is not a substitute for user authentication.
 
 import { safeEqual } from "./secure-compare.js";
-import { checkSubmissionRateLimit, createFeedback, updateNotificationStatus } from "./feedback-store.js";
+import { checkSubmissionRateLimit, createFeedback, senderAddress, updateNotificationStatus } from "./feedback-store.js";
 
 const DEFAULT_NOTIFY_EMAIL = "merlinkraemer@gmail.com";
 
@@ -37,13 +37,6 @@ function senderConfig() {
   const senderEmail = process.env.BREVO_SENDER_EMAIL;
   if (!senderEmail) return null;
   return { name: process.env.BREVO_SENDER_NAME || "Merlin", email: senderEmail };
-}
-
-function requestIp(req) {
-  const forwarded = req.headers?.["x-forwarded-for"];
-  if (typeof forwarded !== "string") return "unknown";
-  const ip = forwarded.split(",", 1)[0].trim();
-  return /^[0-9a-f:.]{1,64}$/i.test(ip) ? ip : "unknown";
 }
 
 function bodyByteLength(body) {
@@ -207,7 +200,9 @@ export default async function handler(req, res) {
 
   let accepted;
   try {
-    if (!await checkSubmissionRateLimit(installId, requestIp(req))) {
+    const retryAfter = await checkSubmissionRateLimit(installId, senderAddress(req));
+    if (retryAfter > 0) {
+      res.setHeader("Retry-After", String(retryAfter));
       return res.status(429).json({ error: "Too many feedback submissions. Please try again later." });
     }
     accepted = {
