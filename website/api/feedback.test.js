@@ -142,6 +142,52 @@ test("feedback is persisted, emailed, and agent-triageable", async () => {
   assert.equal(patchResponse.body.feedback.status, "in_progress");
 });
 
+test("feedback rejects a wrong token and a missing token", async () => {
+  const wrong = response();
+  await feedbackHandler(feedbackRequest({ token: "wrong-token" }), wrong);
+  assert.equal(wrong.statusCode, 401);
+
+  const absent = response();
+  await feedbackHandler(feedbackRequest({ token: undefined }), absent);
+  assert.equal(absent.statusCode, 401);
+
+  const prefix = response();
+  await feedbackHandler(feedbackRequest({ token: "public-token-extra" }), prefix);
+  assert.equal(prefix.statusCode, 401);
+});
+
+test("feedback fails closed when FEEDBACK_SHARED_TOKEN is unset, even for the old default", async () => {
+  const saved = process.env.FEEDBACK_SHARED_TOKEN;
+  const errors = [];
+  const originalError = console.error;
+  console.error = (...args) => errors.push(args.join(" "));
+  try {
+    for (const envValue of [undefined, ""]) {
+      if (envValue === undefined) delete process.env.FEEDBACK_SHARED_TOKEN;
+      else process.env.FEEDBACK_SHARED_TOKEN = envValue;
+      for (const token of ["prunr-alpha-feedback-v1", undefined, ""]) {
+        const res = response();
+        await feedbackHandler(feedbackRequest({ token }), res);
+        assert.equal(res.statusCode, 503);
+      }
+      for (const token of [["public-token"], 42, {}]) {
+        const res = response();
+        await feedbackHandler(feedbackRequest({ token }), res);
+        assert.equal(res.statusCode, 503);
+      }
+    }
+  } finally {
+    console.error = originalError;
+    process.env.FEEDBACK_SHARED_TOKEN = saved;
+  }
+  for (const token of [["public-token"], 42, {}]) {
+    const res = response();
+    await feedbackHandler(feedbackRequest({ token }), res);
+    assert.equal(res.statusCode, 401);
+  }
+  assert.match(errors[0], /FEEDBACK_SHARED_TOKEN/);
+});
+
 test("agent endpoints require a separate bearer token", async () => {
   const res = response();
   await agentListHandler({ method: "GET", headers: {}, query: {} }, res);

@@ -9,6 +9,7 @@ import agentListHandler from "./agent/feedback/index.js";
 import agentDetailHandler from "./agent/feedback/[id].js";
 
 const SEED = Number(process.env.FUZZ_SEED || 20261209);
+const FEEDBACK_TOKEN = "fuzz-feedback-token";
 const ROUNDS = Number(process.env.FUZZ_ROUNDS || 400);
 
 function mulberry32(seed) {
@@ -60,7 +61,7 @@ function randomBody() {
   if (kind === 2) return Buffer.from(pick(NASTY_STRINGS));
   if (kind === 3) return pick(["{", "[", "{\"a\":", "\u0000", "{\"__proto__\":{\"x\":1}}", "[[[[[[[[[[[[[[[[[[[[[[["]);
   const valid = {
-    token: "prunr-alpha-feedback-v1",
+    token: FEEDBACK_TOKEN,
     message: "hello",
     appVersion: "1.0",
     macOSVersion: "15.0",
@@ -98,12 +99,14 @@ process.env.KV_REST_API_URL = "https://kv.example.test";
 process.env.KV_REST_API_TOKEN = "kv-token";
 process.env.BREVO_API_KEY = "brevo-key";
 process.env.BREVO_SENDER_EMAIL = "sender@example.test";
+process.env.FEEDBACK_SHARED_TOKEN = FEEDBACK_TOKEN;
 process.env.FEEDBACK_AGENT_TOKEN = "agent-token";
 process.env.DOWNLOAD_STATS_TOKEN = "stats-token";
 
 const ALLOWED_STATUS = new Set([200, 202, 204, 302, 400, 401, 404, 405, 409, 413, 429, 502, 503]);
 
 async function exercise(label, handler, makeRequest) {
+  const seen = new Set();
   for (let i = 0; i < ROUNDS; i++) {
     const req = makeRequest();
     const res = response();
@@ -115,11 +118,15 @@ async function exercise(label, handler, makeRequest) {
     }
     assert.ok(Date.now() - started < 500, `${label} took too long on round ${i}`);
     assert.ok(ALLOWED_STATUS.has(res.statusCode), `${label} returned ${res.statusCode} on round ${i}`);
+    seen.add(res.statusCode);
   }
+  return seen;
 }
 
 test("feedback handler survives random bodies", async () => {
-  await exercise("feedback", feedbackHandler, () => ({ method: "POST", headers: { "x-forwarded-for": pick(NASTY_STRINGS) }, body: randomBody() }));
+  const seen = await exercise("feedback", feedbackHandler, () => ({ method: "POST", headers: { "x-forwarded-for": pick(NASTY_STRINGS) }, body: randomBody() }));
+  // Without these the fuzzing could stop at the token check and still pass.
+  for (const status of [202, 400, 401]) assert.ok(seen.has(status), `no request reached a ${status}`);
 });
 
 test("subscribe handler survives random bodies", async () => {
