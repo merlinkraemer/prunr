@@ -277,6 +277,9 @@ final class MenuBarManagerRegressionTests: PrunrTestCase {
         XCTAssertTrue(SparkleUpdateObserver.instancesRespond(
             to: NSSelectorFromString("updater:didFinishUpdateCycleForUpdateCheck:error:")
         ))
+        XCTAssertTrue(SparkleUpdateObserver.instancesRespond(
+            to: NSSelectorFromString("updater:userDidMakeChoice:forUpdate:state:")
+        ))
     }
 
     func testEqualSizeCategoriesRemainDeterministicallySortedByName() {
@@ -609,6 +612,36 @@ final class MenuBarManagerRegressionTests: PrunrTestCase {
         let relaunched = MenuBarManager()
         relaunched.configureUpdater(checkForUpdates: { _ in })
         XCTAssertEqual(status(relaunched), "Version 9.9.9-test is available.")
+    }
+
+    func testASkippedVersionLeavesThePanelAndIsNotCalledUpToDate() {
+        defer { UserDefaults.standard.removeObject(forKey: UpdateCheckRecord.defaultsKey) }
+        let manager = MenuBarManager()
+        func status() -> String {
+            UpdateCheckRecord.statusText(record: manager.lastUpdateCheck, lastCheck: nil) { _ in "today" }
+        }
+        manager.configureUpdater(checkForUpdates: { _ in })
+        manager.notifyUpdateAvailable(shortVersion: "9.9.9-test", buildVersion: "1")
+        XCTAssertTrue(manager.showsUpdateAvailableBanner)
+
+        manager.notifyUpdateSkipped(version: "9.9.9-test")
+        XCTAssertFalse(manager.showsUpdateAvailableBanner)
+        XCTAssertEqual(status(), "You skipped version 9.9.9-test.")
+
+        manager.notifyUpdateNotAvailable()
+        manager.notifyUpdateCheckFailed()
+        XCTAssertEqual(status(), "You skipped version 9.9.9-test.", "Sparkle reports a skipped version as no update")
+
+        manager.notifyUpdateAvailable(shortVersion: "9.9.10-test", buildVersion: "2")
+        XCTAssertEqual(status(), "Version 9.9.10-test is available.")
+        manager.notifyUpdateNotAvailable()
+    }
+
+    func testUpdateStatusSaysWhenPrunrCannotUpdateFromWhereItIs() {
+        XCTAssertEqual(
+            UpdateCheckRecord.statusText(record: nil, lastCheck: Date(), isInReadOnlyPlace: true) { _ in "today" },
+            "Prunr can't update itself from here. Move it to Applications."
+        )
     }
 
     func testUpdateCheckResultIsIgnoredAfterUpdating() {

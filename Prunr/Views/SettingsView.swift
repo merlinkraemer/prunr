@@ -216,6 +216,11 @@ private struct GeneralSettingsTab: View {
     @State private var showClearHistoryConfirmation = false
     @State private var isClearingHistory = false
 
+    /// A login item on a disk image is gone after the next restart.
+    private var cannotLaunchAtLoginFromHere: Bool {
+        AppLocation.isReadOnly && !launchesAtLogin
+    }
+
     private var isUpdaterAvailable: Bool {
         manager?.isUpdaterAvailable == true
     }
@@ -231,6 +236,7 @@ private struct GeneralSettingsTab: View {
         return UpdateCheckRecord.statusText(
             record: manager.lastUpdateCheck,
             lastCheck: manager.lastUpdateCheckDate,
+            isInReadOnlyPlace: AppLocation.isReadOnly,
             format: SettingsDates.relative
         )
     }
@@ -245,8 +251,13 @@ private struct GeneralSettingsTab: View {
                         settingsStore.setLaunchesAtLogin(enabled)
                         launchesAtLogin = settingsStore.launchesAtLogin
                     }
+                    .disabled(cannotLaunchAtLoginFromHere)
 
-                if let note = settingsStore.loginItemNote {
+                if cannotLaunchAtLoginFromHere {
+                    Text("Move Prunr to Applications first.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if let note = settingsStore.loginItemNote {
                     HStack(spacing: 12) {
                         Text(note)
                             .font(.caption)

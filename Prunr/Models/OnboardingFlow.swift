@@ -48,6 +48,13 @@ enum FirstLaunchPanel {
     static func shouldOpen(noBaseline: Bool, openedBefore: Bool, leftForSystemSettings: Bool) -> Bool {
         noBaseline && (!openedBefore || leftForSystemSettings)
     }
+
+    /// Whether the panel needs no more opening by itself. The mark is kept per
+    /// app, not per copy, so a start from the disk image does not count: the
+    /// copy in Applications comes next. Whoever has a scan already knows Prunr.
+    static func countsAsOpened(noBaseline: Bool, isPanelShown: Bool, isInReadOnlyPlace: Bool) -> Bool {
+        !noBaseline || (isPanelShown && !isInReadOnlyPlace)
+    }
 }
 
 /// White on the accent colour is unreadable when the accent is yellow.

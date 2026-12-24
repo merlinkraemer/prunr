@@ -38,6 +38,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menuBarManager.setDatabaseOpening(true)
         Task { @MainActor [menuBarManager] in
+            // First the question: after Quit an older copy keeps running.
+            guard !AppLocation.isReadOnly || Self.continuesFromReadOnlyPlace() else {
+                NSApp.terminate(nil)
+                return
+            }
+            // Two copies would write the same database.
+            await Self.quitOlderCopies()
+
             let failure = await Task.detached(priority: .userInitiated) { () -> (any Error)? in
                 do {
                     try DatabaseManager.shared.initialize()
@@ -84,11 +92,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    /// Prunr cannot update itself on a disk image, or in the read-only place macOS
+    /// runs a downloaded app from. Only says so, never moves or copies the app.
+    private static func continuesFromReadOnlyPlace() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Move Prunr to Applications"
+        alert.informativeText = "Prunr can't update itself from here. Quit, drag it to the Applications folder and open it there."
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Not Now")
+        NSApp.activate()
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    /// Asks older copies of this app to quit and waits a moment until they are
+    /// gone. One that stays is left alone.
+    private static func quitOlderCopies() async {
+        guard !TestHost.isActive, let bundleID = Bundle.main.bundleIdentifier else { return }
+
+        let own = NSRunningApplication.current
+        let ownCopy = RunningCopy(processID: own.processIdentifier, launchDate: own.launchDate)
+        let older = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).filter {
+            RunningCopy(processID: $0.processIdentifier, launchDate: $0.launchDate).isOlder(than: ownCopy)
+        }
+        for copy in older {
+            copy.terminate()
+        }
+        for _ in 0..<50 where older.contains(where: { !$0.isTerminated }) {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     /// Right after launch the menu bar item may not be on screen yet, so the
     /// panel gets a few tries. Without success the next launch tries again.
     private static func openPanelOnFirstLaunch(_ menuBarManager: MenuBarManager) async {
         let defaults = UserDefaults.standard
         for _ in 0..<10 {
+            markPanelOpenedIfNeeded(menuBarManager)
             guard FirstLaunchPanel.shouldOpen(
                 noBaseline: menuBarManager.noBaseline,
                 openedBefore: defaults.bool(forKey: FirstLaunchPanel.openedKey),
@@ -97,12 +136,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
             menuBarManager.showPopover()
             if menuBarManager.isPopoverShown {
-                defaults.set(true, forKey: FirstLaunchPanel.openedKey)
+                markPanelOpenedIfNeeded(menuBarManager)
                 defaults.removeObject(forKey: FirstLaunchPanel.reopenKey)
                 return
             }
             try? await Task.sleep(for: .milliseconds(500))
         }
+    }
+
+    private static func markPanelOpenedIfNeeded(_ menuBarManager: MenuBarManager) {
+        guard FirstLaunchPanel.countsAsOpened(
+            noBaseline: menuBarManager.noBaseline,
+            isPanelShown: menuBarManager.isPopoverShown,
+            isInReadOnlyPlace: AppLocation.isReadOnly
+        ) else { return }
+        UserDefaults.standard.set(true, forKey: FirstLaunchPanel.openedKey)
     }
 
     private func configureUpdaterIfPossible() {
@@ -140,6 +188,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
         )
     }
+}
+
+/// One running copy of Prunr, to decide which of two goes.
+struct RunningCopy: Equatable {
+    let processID: pid_t
+    let launchDate: Date?
+
+    /// The copy opened last stays. Two copies always agree on which one that is,
+    /// and a copy is never older than itself.
+    func isOlder(than other: RunningCopy) -> Bool {
+        if let launchDate, let otherDate = other.launchDate, launchDate != otherDate {
+            return launchDate < otherDate
+        }
+        return processID < other.processID
+    }
+}
+
+enum AppLocation {
+    /// The check Sparkle makes before it refuses to update.
+    static let isReadOnly: Bool = {
+        guard !TestHost.isActive else { return false }
+        var volume = statfs()
+        guard statfs(Bundle.main.bundlePath, &volume) == 0 else { return false }
+        return volume.f_flags & UInt32(MNT_RDONLY) != 0
+    }()
 }
 
 /// Never visible, because Prunr has no Dock icon. AppKit takes the shortcuts

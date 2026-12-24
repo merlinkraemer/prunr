@@ -824,10 +824,13 @@ struct MenuBarView: View {
                     }
                 }
 
-                onboardingHairline
+                // A login item on a disk image is gone after the next restart.
+                if !AppLocation.isReadOnly {
+                    onboardingHairline
 
-                onboardingLaunchAtLoginRow
-                    .padding(.bottom, shownErrorMessage == nil ? -6 : 0)
+                    onboardingLaunchAtLoginRow
+                        .padding(.bottom, shownErrorMessage == nil ? -6 : 0)
+                }
 
                 if let error = shownErrorMessage {
                     onboardingHairline
@@ -2053,6 +2056,7 @@ struct MenuBarView: View {
         // Until the check that follows says otherwise, or Continue would flicker.
         selectedScanFolderExists = true
         onboardingChosenFolderExists = true
+        refreshFolderAvailability()
         settingsStore.setPathEnabled(settingsStore.mainTrackedPath, enabled: true)
         manager.errorMessage = nil
         refreshScanAccess()

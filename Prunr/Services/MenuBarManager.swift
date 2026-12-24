@@ -1051,17 +1051,28 @@ final class MenuBarManager: NSObject {
     }
 
     func notifyUpdateNotAvailable() {
+        clearAvailableUpdate()
+        // Sparkle reports a skipped version as "no update" from then on.
+        guard lastUpdateCheck?.result != .skipped else { return }
+        recordUpdateCheck(.upToDate)
+    }
+
+    func notifyUpdateSkipped(version: String) {
+        clearAvailableUpdate()
+        recordUpdateCheck(.skipped, version: version)
+    }
+
+    private func clearAvailableUpdate() {
         isUpdateAvailable = false
         availableUpdateShortVersion = nil
         availableUpdateBuildVersion = nil
         dismissedUpdateBannerToken = nil
         UserDefaults.standard.removeObject(forKey: Self.dismissedUpdateBannerTokenKey)
-        recordUpdateCheck(.upToDate)
     }
 
-    /// A failed check says nothing new, so an update found before stays known.
+    /// A failed check says nothing new, so an update found or skipped stays known.
     func notifyUpdateCheckFailed() {
-        guard lastUpdateCheck?.result != .found else { return }
+        guard lastUpdateCheck?.result != .found, lastUpdateCheck?.result != .skipped else { return }
         recordUpdateCheck(.failed)
     }
 

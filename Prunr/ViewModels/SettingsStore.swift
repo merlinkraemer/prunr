@@ -10,13 +10,15 @@ struct UpdateCheckRecord: Codable, Equatable {
         case found
         case upToDate
         case failed
+        /// "Skip This Version" in the update window.
+        case skipped
     }
 
     static let defaultsKey = "lastUpdateCheckResult"
 
     let installedBuild: String
     let result: Result
-    /// The version that was found.
+    /// The version that was found or skipped.
     let version: String?
     let checkedAt: Date
 
@@ -42,8 +44,12 @@ struct UpdateCheckRecord: Codable, Equatable {
     static func statusText(
         record: UpdateCheckRecord?,
         lastCheck: Date?,
+        isInReadOnlyPlace: Bool = false,
         format: (Date) -> String
     ) -> String {
+        if isInReadOnlyPlace {
+            return "Prunr can't update itself from here. Move it to Applications."
+        }
         guard let record else {
             return lastCheck.map { "Last checked \(format($0))." } ?? "Not checked yet."
         }
@@ -54,6 +60,8 @@ struct UpdateCheckRecord: Codable, Equatable {
             return "Up to date. Last checked \(format(record.checkedAt))."
         case .failed:
             return "Could not check for updates. Last tried \(format(record.checkedAt))."
+        case .skipped:
+            return record.version.map { "You skipped version \($0)." } ?? "You skipped an update."
         }
     }
 }

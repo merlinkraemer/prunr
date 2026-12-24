@@ -122,6 +122,35 @@ final class OnboardingFlowTests: PrunrTestCase {
         XCTAssertFalse(opens(noBaseline: false, openedBefore: true, leftForSystemSettings: true))
     }
 
+    func testAStartFromTheDiskImageDoesNotCountAsOpenedButAScanDoes() {
+        func counts(noBaseline: Bool, shown: Bool, readOnly: Bool = false) -> Bool {
+            FirstLaunchPanel.countsAsOpened(noBaseline: noBaseline, isPanelShown: shown, isInReadOnlyPlace: readOnly)
+        }
+
+        XCTAssertTrue(counts(noBaseline: true, shown: true))
+        XCTAssertFalse(counts(noBaseline: true, shown: true, readOnly: true))
+        XCTAssertFalse(counts(noBaseline: true, shown: false))
+        XCTAssertTrue(counts(noBaseline: false, shown: false), "A later folder change must not open the panel at login")
+    }
+
+    func testOnlyTheOlderOfTwoCopiesQuits() {
+        let early = Date(timeIntervalSince1970: 1_000)
+        let late = Date(timeIntervalSince1970: 2_000)
+        func copy(_ processID: pid_t, _ launchDate: Date?) -> RunningCopy {
+            RunningCopy(processID: processID, launchDate: launchDate)
+        }
+
+        XCTAssertTrue(copy(900, early).isOlder(than: copy(100, late)), "The date counts before the process number")
+        let pairs = [
+            (copy(900, early), copy(100, late)), (copy(1, early), copy(2, early)),
+            (copy(1, nil), copy(2, late)), (copy(1, nil), copy(2, nil))
+        ]
+        for (first, second) in pairs {
+            XCTAssertNotEqual(first.isOlder(than: second), second.isOlder(than: first), "Exactly one copy stays")
+            XCTAssertFalse(first.isOlder(than: first), "Never itself")
+        }
+    }
+
     func testSetupHighlightsTheFolderThatWillBeScanned() {
         XCTAssertNil(OnboardingFolderOption.chosenFolder(storedPath: nil, scanFolderPath: "/Users/sample"))
         XCTAssertEqual(
