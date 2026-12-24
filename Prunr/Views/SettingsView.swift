@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import ServiceManagement
 
 extension Notification.Name {
     static let focusFeedback = Notification.Name("com.prunr.focusFeedback")
@@ -142,8 +143,9 @@ private enum SettingsDates {
 // MARK: - General
 
 private struct GeneralSettingsTab: View {
-    @Bindable var settingsStore: SettingsStore
+    let settingsStore: SettingsStore
     @State private var manager = MenuBarManager.shared
+    @State private var launchesAtLogin = false
     @State private var checksAutomatically = MenuBarManager.shared?.automaticallyChecksForUpdates ?? false
     @State private var showClearHistoryConfirmation = false
     @State private var isClearingHistory = false
@@ -170,8 +172,26 @@ private struct GeneralSettingsTab: View {
     var body: some View {
         Form {
             Section("Startup") {
-                Toggle("Launch Prunr at login", isOn: $settingsStore.launchAtLogin)
+                Toggle("Launch Prunr at login", isOn: $launchesAtLogin)
                     .toggleStyle(.switch)
+                    .onChange(of: launchesAtLogin) { _, enabled in
+                        guard enabled != settingsStore.launchesAtLogin else { return }
+                        settingsStore.setLaunchesAtLogin(enabled)
+                        launchesAtLogin = settingsStore.launchesAtLogin
+                    }
+
+                if let note = settingsStore.loginItemNote {
+                    HStack(spacing: 12) {
+                        Text(note)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Button("Open Login Items") {
+                            SMAppService.openSystemSettingsLoginItems()
+                        }
+                    }
+                }
             }
 
             Section("Updates") {
@@ -222,6 +242,10 @@ private struct GeneralSettingsTab: View {
         .hiddenScrollIndicators()
         .onAppear {
             checksAutomatically = manager?.automaticallyChecksForUpdates ?? false
+            refreshLoginItem()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshLoginItem()
         }
         .confirmationDialog(
             "Clear history?",
@@ -235,6 +259,11 @@ private struct GeneralSettingsTab: View {
         } message: {
             Text("The list starts empty.")
         }
+    }
+
+    private func refreshLoginItem() {
+        settingsStore.refreshLoginItem()
+        launchesAtLogin = settingsStore.launchesAtLogin
     }
 
     private func clearHistory() {

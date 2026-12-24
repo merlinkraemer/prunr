@@ -218,6 +218,58 @@ final class SettingsDevModeTests: PrunrTestCase {
         }
     }
 
+    func testLaunchAtLoginShowsWhatMacOSSaysNotAStoredWish() {
+        let settings = SettingsStore.shared
+        defer {
+            settings.loginItem = .none
+            settings.refreshLoginItem()
+        }
+        var systemState = LoginItemState.off
+        var changes: [Bool] = []
+        var refusal: (any Error)?
+        settings.loginItem = LoginItem(
+            state: { systemState },
+            setEnabled: { enabled in
+                changes.append(enabled)
+                if let refusal { throw refusal }
+                systemState = enabled ? .on : .off
+            }
+        )
+
+        settings.refreshLoginItem()
+        XCTAssertFalse(settings.launchesAtLogin)
+        XCTAssertNil(settings.loginItemNote)
+
+        settings.setLaunchesAtLogin(true)
+        XCTAssertTrue(settings.launchesAtLogin)
+        XCTAssertNil(settings.loginItemNote)
+
+        // Removed in System Settings: the switch follows and nothing is registered again.
+        systemState = .off
+        settings.refreshLoginItem()
+        XCTAssertFalse(settings.launchesAtLogin)
+        XCTAssertNil(settings.loginItemNote)
+        XCTAssertEqual(changes, [true])
+
+        systemState = .blocked
+        settings.refreshLoginItem()
+        XCTAssertFalse(settings.launchesAtLogin)
+        XCTAssertEqual(settings.loginItemNote, "Turned off in System Settings. Turn Prunr on under Login Items.")
+
+        systemState = .off
+        refusal = CocoaError(.featureUnsupported)
+        settings.setLaunchesAtLogin(true)
+        XCTAssertFalse(settings.launchesAtLogin)
+        XCTAssertEqual(settings.loginItemNote, "macOS did not accept this. Change it under Login Items.")
+
+        // Added by hand in System Settings: the note goes away.
+        systemState = .on
+        settings.refreshLoginItem()
+        XCTAssertTrue(settings.launchesAtLogin)
+        XCTAssertNil(settings.loginItemNote)
+        XCTAssertEqual(changes, [true, true])
+    }
+
     func testPerfLoggingDefaultsOnAndCanBeTurnedOff() {
         XCTAssertTrue(PerfLogging.isEnabled(defaults: defaults))
         PerfLogging.setEnabled(false, defaults: defaults)

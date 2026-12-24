@@ -62,6 +62,8 @@ struct MenuBarView: View {
         return false
     }()
     @State private var skippedFullDiskAccess = false
+    /// The switch on the scan page. Nothing happens before Start Scan.
+    @State private var launchAtLoginChoice: Bool? = nil
     @State private var previewOnboardingPage = OnboardingPage.folder
     @State private var isRefreshRequested = false
     @State private var footerNotice: String? = nil
@@ -609,6 +611,9 @@ struct MenuBarView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            settingsStore.refreshLoginItem()
+        }
         .onDisappear {
             cancelOnboardingTransition()
             synchronizeVisibleOnboardingToCurrent()
@@ -793,7 +798,11 @@ struct MenuBarView: View {
                         Text("Off")
                     }
                 }
-                .padding(.bottom, shownErrorMessage == nil ? -6 : 0)
+
+                onboardingHairline
+
+                onboardingLaunchAtLoginRow
+                    .padding(.bottom, shownErrorMessage == nil ? -6 : 0)
 
                 if let error = shownErrorMessage {
                     onboardingHairline
@@ -965,6 +974,35 @@ struct MenuBarView: View {
                 .foregroundStyle(.secondary)
         }
         .frame(height: 36)
+    }
+
+    private var onboardingLaunchAtLoginRow: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "power")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .frame(width: 16)
+                .accessibilityHidden(true)
+
+            Toggle(isOn: Binding(
+                get: { launchAtLoginChoice ?? settingsStore.launchesAtLogin },
+                set: { launchAtLoginChoice = $0 }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Launch at login")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.primary)
+                    Text("Prunr only sees changes while it runs.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
+            .controlSize(.mini)
+        }
+        .frame(height: 48)
+        .allowsHitTesting(!isOnboardingPreview)
     }
 
     private func onboardingCard<Content: View>(
@@ -1972,6 +2010,11 @@ struct MenuBarView: View {
         guard manager.noBaseline else { return }
         guard onboardingFolderStepComplete else { return }
         guard !manager.isLoading, !manager.isAutoScanning else { return }
+
+        if let launchAtLoginChoice, launchAtLoginChoice != settingsStore.launchesAtLogin {
+            settingsStore.setLaunchesAtLogin(launchAtLoginChoice)
+        }
+        launchAtLoginChoice = nil
 
         PermissionsService.askAboutFolders(inside: settingsStore.mainTrackedPath.url)
         Task {
