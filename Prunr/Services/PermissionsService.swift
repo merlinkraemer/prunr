@@ -19,6 +19,9 @@ final class PermissionsService {
         let blockedLocations: [String]
         /// A scan root itself is refused, not just something inside it.
         var isRootBlocked = false
+        /// False when nothing Prunr checks inside the scan folders is protected:
+        /// then `isGranted` says nothing about Full Disk Access.
+        var needsFullDiskAccess = true
 
         static let granted = ScanScopeAccessReport(isGranted: true, blockedLocations: [])
         static let debugDenied = ScanScopeAccessReport(isGranted: false, blockedLocations: ["Debug override"])
@@ -68,6 +71,7 @@ final class PermissionsService {
         let roots = Self.normalizedScanRoots(scanRootURLs)
         guard !roots.isEmpty else { return .granted }
 
+        let home = FileManager.default.homeDirectoryForCurrentUser
         var blocked = Set<String>()
         for url in roots {
             let probe = Self.probeRootAccess(url)
@@ -84,7 +88,7 @@ final class PermissionsService {
 
         let isRootBlocked = !blocked.isEmpty
 
-        for candidate in Self.protectedProbeCandidates(for: roots) {
+        for candidate in Self.protectedProbeCandidates(for: roots, home: home) {
             let probe = Self.probeRootAccess(candidate)
             switch probe {
             case .granted:
@@ -97,10 +101,12 @@ final class PermissionsService {
             }
         }
 
-        if blocked.isEmpty {
-            return .granted
-        }
-        return ScanScopeAccessReport(isGranted: false, blockedLocations: blocked.sorted(), isRootBlocked: isRootBlocked)
+        return ScanScopeAccessReport(
+            isGranted: blocked.isEmpty,
+            blockedLocations: blocked.sorted(),
+            isRootBlocked: isRootBlocked,
+            needsFullDiskAccess: !blocked.isEmpty || Self.coversProtectedLocations(roots, home: home)
+        )
     }
 
     // MARK: - Permission Request
@@ -112,6 +118,24 @@ final class PermissionsService {
         )!
 
         NSWorkspace.shared.open(url)
+    }
+
+    /// Folders macOS asks about once, the first time an app opens them.
+    nonisolated static func foldersMacOSAsksAbout(inside root: URL, home: URL) -> [URL] {
+        ["Desktop", "Documents", "Downloads"]
+            .map { home.standardizedFileURL.appendingPathComponent($0, isDirectory: true) }
+            .filter { isPath($0.path, inside: root.standardizedFileURL.path) }
+    }
+
+    /// Opens these folders once when a scan starts, so the questions come while
+    /// the user is still there. Each open waits for its answer, off the main thread.
+    nonisolated static func askAboutFolders(inside root: URL) {
+        let folders = foldersMacOSAsksAbout(inside: root, home: FileManager.default.homeDirectoryForCurrentUser)
+        DispatchQueue.global(qos: .userInitiated).async {
+            for folder in folders {
+                _ = probeDirectoryList(folder)
+            }
+        }
     }
 
     private nonisolated static func normalizedScanRoots(_ urls: [URL]) -> [URL] {
@@ -126,22 +150,27 @@ final class PermissionsService {
         return result
     }
 
-    private nonisolated static func protectedProbeCandidates(for roots: [URL]) -> [URL] {
-        let fileManager = FileManager.default
-        let home = fileManager.homeDirectoryForCurrentUser.standardizedFileURL
-        let candidates: [URL] = [
+    private nonisolated static func protectedLocations(inside roots: [URL], home: URL) -> [URL] {
+        let home = home.standardizedFileURL
+        let locations: [URL] = [
             home.appendingPathComponent("Library/Safari/History.db"),
             home.appendingPathComponent("Library/Messages/chat.db"),
             home.appendingPathComponent("Library/Mail", isDirectory: true)
         ]
-
-        return candidates.filter { candidate in
-            let standardizedCandidate = candidate.standardizedFileURL
-            guard roots.contains(where: { isPath(standardizedCandidate.path, inside: $0.path) }) else {
-                return false
-            }
-            return fileManager.fileExists(atPath: standardizedCandidate.path)
+        return locations.filter { location in
+            roots.contains { isPath(location.standardizedFileURL.path, inside: $0.standardizedFileURL.path) }
         }
+    }
+
+    /// Goes by path, not by what exists: a home folder without Mail or Messages
+    /// still has protected folders.
+    nonisolated static func coversProtectedLocations(_ roots: [URL], home: URL) -> Bool {
+        !protectedLocations(inside: roots, home: home).isEmpty
+    }
+
+    private nonisolated static func protectedProbeCandidates(for roots: [URL], home: URL) -> [URL] {
+        protectedLocations(inside: roots, home: home)
+            .filter { FileManager.default.fileExists(atPath: $0.standardizedFileURL.path) }
     }
 
     private enum AccessProbeResult {
@@ -157,7 +186,7 @@ final class PermissionsService {
             return "Home folder"
         }
         if path == "/" {
-            return "Full disk"
+            return "Whole disk"
         }
         if path == "/System" || path.hasPrefix("/System/") {
             return "System"

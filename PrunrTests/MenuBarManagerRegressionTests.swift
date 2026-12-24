@@ -262,6 +262,26 @@ final class MenuBarManagerRegressionTests: PrunrTestCase {
         XCTAssertFalse(delegate.applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared))
     }
 
+    /// Settings and the feedback form get these keys only from the main menu.
+    func testMainMenuCarriesTheTextAndCloseShortcuts() {
+        let items = MainMenu.make().items.flatMap { $0.submenu?.items ?? [] }.filter { !$0.isSeparatorItem }
+        let actions = Dictionary(uniqueKeysWithValues: items.map { ($0.keyEquivalent, $0.action.map(NSStringFromSelector)) })
+
+        XCTAssertEqual(actions, [
+            "z": "undo:", "Z": "redo:", "x": "cut:", "c": "copy:", "v": "paste:", "a": "selectAll:", "w": "performClose:"
+        ])
+        XCTAssertTrue(items.allSatisfy { $0.target == nil && $0.keyEquivalentModifierMask.contains(.command) })
+    }
+
+    func testSparkleTellsPrunrHowACheckEnded() {
+        XCTAssertTrue(SparkleUpdateObserver.instancesRespond(
+            to: NSSelectorFromString("updater:didFinishUpdateCycleForUpdateCheck:error:")
+        ))
+        XCTAssertTrue(SparkleUpdateObserver.instancesRespond(
+            to: NSSelectorFromString("updater:userDidMakeChoice:forUpdate:state:")
+        ))
+    }
+
     func testEqualSizeCategoriesRemainDeterministicallySortedByName() {
         let manager = MenuBarManager()
         manager.allCategories = [
@@ -522,6 +542,125 @@ final class MenuBarManagerRegressionTests: PrunrTestCase {
 
         manager.notifyUpdateAvailable(shortVersion: short, buildVersion: build)
         XCTAssertFalse(manager.showsUpdateAvailableBanner)
+    }
+
+    func testSwitchedOffUpdateChecksAlsoStopTheCheckOnOpeningThePanel() {
+        let lastCheckKey = "SULastCheckTime"
+        let originalLastCheck = UserDefaults.standard.object(forKey: lastCheckKey)
+        defer { UserDefaults.standard.set(originalLastCheck, forKey: lastCheckKey) }
+        UserDefaults.standard.removeObject(forKey: lastCheckKey)
+
+        let manager = MenuBarManager()
+        var checksAutomatically = false
+        var checkCount = 0
+        manager.configureUpdater(
+            checkForUpdates: { _ in },
+            checkForUpdatesInBackground: { checkCount += 1 },
+            settings: MenuBarManager.UpdaterSettings(
+                automaticallyChecks: { checksAutomatically },
+                setAutomaticallyChecks: { checksAutomatically = $0 }
+            )
+        )
+
+        manager.maybeCheckForUpdatesInBackgroundWhenOpeningPanel()
+        XCTAssertEqual(checkCount, 0)
+
+        manager.automaticallyChecksForUpdates = true
+        manager.maybeCheckForUpdatesInBackgroundWhenOpeningPanel()
+        XCTAssertEqual(checkCount, 1)
+    }
+
+    func testDismissedUpdateNoticeStaysDismissedAfterARestart() {
+        let first = MenuBarManager()
+        first.configureUpdater(checkForUpdates: { _ in })
+        first.notifyUpdateAvailable(shortVersion: "9.9.9-test", buildVersion: "1")
+        first.dismissUpdateBanner()
+
+        let second = MenuBarManager()
+        defer { second.notifyUpdateNotAvailable() }
+        second.configureUpdater(checkForUpdates: { _ in })
+        second.notifyUpdateAvailable(shortVersion: "9.9.9-test", buildVersion: "1")
+        XCTAssertFalse(second.showsUpdateAvailableBanner)
+
+        second.notifyUpdateAvailable(shortVersion: "9.9.9-test", buildVersion: "2")
+        XCTAssertTrue(second.showsUpdateAvailableBanner)
+    }
+
+    func testUpdateStatusSaysUpToDateOnlyAfterACheckThatFoundNothing() {
+        UserDefaults.standard.removeObject(forKey: UpdateCheckRecord.defaultsKey)
+        defer { UserDefaults.standard.removeObject(forKey: UpdateCheckRecord.defaultsKey) }
+        let sparkleDate = Date(timeIntervalSince1970: 1_791_000_000)
+        func status(_ manager: MenuBarManager, lastCheck: Date? = sparkleDate) -> String {
+            UpdateCheckRecord.statusText(record: manager.lastUpdateCheck, lastCheck: lastCheck) { _ in "today" }
+        }
+
+        let manager = MenuBarManager()
+        manager.configureUpdater(checkForUpdates: { _ in })
+        XCTAssertEqual(status(manager, lastCheck: nil), "Not checked yet.")
+        XCTAssertEqual(status(manager), "Last checked today.")
+
+        manager.notifyUpdateCheckFailed()
+        XCTAssertEqual(status(manager), "Could not check for updates. Last tried today.")
+
+        manager.notifyUpdateNotAvailable()
+        XCTAssertEqual(status(manager), "Up to date. Last checked today.")
+
+        manager.notifyUpdateAvailable(shortVersion: "9.9.9-test", buildVersion: "1")
+        manager.notifyUpdateCheckFailed()
+        XCTAssertEqual(status(manager), "Version 9.9.9-test is available.")
+
+        let relaunched = MenuBarManager()
+        relaunched.configureUpdater(checkForUpdates: { _ in })
+        XCTAssertEqual(status(relaunched), "Version 9.9.9-test is available.")
+    }
+
+    func testASkippedVersionLeavesThePanelAndIsNotCalledUpToDate() {
+        defer { UserDefaults.standard.removeObject(forKey: UpdateCheckRecord.defaultsKey) }
+        let manager = MenuBarManager()
+        func status() -> String {
+            UpdateCheckRecord.statusText(record: manager.lastUpdateCheck, lastCheck: nil) { _ in "today" }
+        }
+        manager.configureUpdater(checkForUpdates: { _ in })
+        manager.notifyUpdateAvailable(shortVersion: "9.9.9-test", buildVersion: "1")
+        XCTAssertTrue(manager.showsUpdateAvailableBanner)
+
+        manager.notifyUpdateSkipped(version: "9.9.9-test")
+        XCTAssertFalse(manager.showsUpdateAvailableBanner)
+        XCTAssertEqual(status(), "You skipped version 9.9.9-test.")
+
+        manager.notifyUpdateNotAvailable()
+        manager.notifyUpdateCheckFailed()
+        XCTAssertEqual(status(), "You skipped version 9.9.9-test.", "Sparkle reports a skipped version as no update")
+
+        manager.notifyUpdateAvailable(shortVersion: "9.9.10-test", buildVersion: "2")
+        XCTAssertEqual(status(), "Version 9.9.10-test is available.")
+        manager.notifyUpdateNotAvailable()
+    }
+
+    func testUpdateStatusSaysWhenPrunrCannotUpdateFromWhereItIs() {
+        XCTAssertEqual(
+            UpdateCheckRecord.statusText(record: nil, lastCheck: Date(), isInReadOnlyPlace: true) { _ in "today" },
+            "Prunr can't update itself from here. Move it to Applications."
+        )
+    }
+
+    func testUpdateCheckResultIsIgnoredAfterUpdating() {
+        let suiteName = "PrunrTests.UpdateCheck.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let record = UpdateCheckRecord(
+            installedBuild: "28", result: .found, version: "0.1.6", checkedAt: Date(timeIntervalSince1970: 1_791_000_000)
+        )
+        record.store(defaults: defaults)
+        XCTAssertEqual(UpdateCheckRecord.stored(installedBuild: "28", defaults: defaults), record)
+        XCTAssertNil(UpdateCheckRecord.stored(installedBuild: "29", defaults: defaults))
+    }
+
+    func testSparklesNoUpdateErrorIsNotAFailedCheck() {
+        XCTAssertFalse(UpdateCheckRecord.isFailedCheck(NSError(domain: "SUSparkleErrorDomain", code: 1001)))
+        XCTAssertTrue(UpdateCheckRecord.isFailedCheck(NSError(domain: "SUSparkleErrorDomain", code: 2001)))
+        XCTAssertTrue(UpdateCheckRecord.isFailedCheck(NSError(domain: NSURLErrorDomain, code: 1001)))
     }
 
     // MARK: - Realtime watch-set home clamping

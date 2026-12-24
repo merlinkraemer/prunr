@@ -26,8 +26,46 @@ enum OnboardingPage: Int, CaseIterable {
         return .scan
     }
 
+    /// Before the first choice Continue takes the highlighted folder. After that
+    /// it needs the chosen folder to be there.
+    static func canContinue(folderChosen: Bool, folderExists: Bool) -> Bool {
+        !folderChosen || folderExists
+    }
+
     static func canStartScan(accessGranted: Bool, accessSkipped: Bool) -> Bool {
         accessGranted || accessSkipped
+    }
+}
+
+/// Prunr has no window and no Dock icon, so the panel opens by itself for
+/// someone who has not scanned yet: once on the first launch, and once more
+/// after the restart macOS asks for when Full Disk Access is switched on.
+enum FirstLaunchPanel {
+    static let openedKey = "didOpenPanelOnFirstLaunch"
+    /// Set when setup sends the user to System Settings.
+    static let reopenKey = "reopenSetupAfterAccessChange"
+
+    static func shouldOpen(noBaseline: Bool, openedBefore: Bool, leftForSystemSettings: Bool) -> Bool {
+        noBaseline && (!openedBefore || leftForSystemSettings)
+    }
+
+    /// Whether the panel needs no more opening by itself. The mark is kept per
+    /// app, not per copy, so a start from the disk image does not count: the
+    /// copy in Applications comes next. Whoever has a scan already knows Prunr.
+    static func countsAsOpened(noBaseline: Bool, isPanelShown: Bool, isInReadOnlyPlace: Bool) -> Bool {
+        !noBaseline || (isPanelShown && !isInReadOnlyPlace)
+    }
+}
+
+/// White on the accent colour is unreadable when the accent is yellow.
+enum AccentLabel {
+    static func usesDarkText(red: Double, green: Double, blue: Double) -> Bool {
+        func linear(_ value: Double) -> Double {
+            value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+        let whiteContrast = 1.05 / (luminance + 0.05)
+        return whiteContrast < 2
     }
 }
 
@@ -38,9 +76,14 @@ struct OnboardingFolderOption: Identifiable, Equatable {
     let subtitle: String
     let url: URL
 
+    /// The folder setup highlights: once one was chosen, the one that gets
+    /// scanned, also when Settings changed it since. Nil before the first choice.
+    static func chosenFolder(storedPath: String?, scanFolderPath: String) -> URL? {
+        storedPath == nil ? nil : URL(fileURLWithPath: scanFolderPath, isDirectory: true)
+    }
+
     static func options(home: URL, custom: URL?) -> [OnboardingFolderOption] {
         let desktop = home.appendingPathComponent("Desktop", isDirectory: true)
-        let fullDisk = URL(fileURLWithPath: "/", isDirectory: true)
         var options = [
             OnboardingFolderOption(
                 id: "home",
@@ -55,13 +98,6 @@ struct OnboardingFolderOption: Identifiable, Equatable {
                 badge: nil,
                 subtitle: displayPath(for: desktop, home: home),
                 url: desktop
-            ),
-            OnboardingFolderOption(
-                id: "full-disk",
-                title: "Full disk",
-                badge: nil,
-                subtitle: "/",
-                url: fullDisk
             )
         ]
 
@@ -69,7 +105,7 @@ struct OnboardingFolderOption: Identifiable, Equatable {
             options.insert(
                 OnboardingFolderOption(
                     id: "custom",
-                    title: "Custom folder",
+                    title: custom.standardizedFileURL.path == "/" ? "Whole disk" : "Custom folder",
                     badge: nil,
                     subtitle: displayPath(for: custom, home: home),
                     url: custom

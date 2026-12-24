@@ -153,6 +153,39 @@ final class FileScannerWatchdogTests: XCTestCase {
 
         XCTAssertLessThan(scanned, 700)
     }
+
+    func testStopEndsAScanWhoseProducerIsBlocked() async throws {
+        let directory = try makeDirectory(fileCount: 3)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let gateThatIsNeverReleased = ScanBackpressureGate(maxOutstanding: 1)
+        let token = ScanCancellationToken()
+        let startedAt = ProcessInfo.processInfo.systemUptime
+
+        do {
+            for try await _ in makeScanner(consumerStallTimeout: 8)
+                .scan(directory, ignoredNames: [], cancellationToken: token, backpressure: gateThatIsNeverReleased) {
+                token.cancel()
+            }
+            XCTFail("Expected the scan to end as cancelled")
+        } catch ScanError.cancelled {
+        }
+
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - startedAt, 4)
+    }
+
+    func testOnlyAStartedScanWithoutAccessWaitsForMacOSQuestions() {
+        let waiting = FileScanner.traversalStallTimeout(isAutomatic: false, isAccessConfirmed: false)
+        XCTAssertEqual(waiting, FileScanner.unansweredQuestionStallTimeout)
+        XCTAssertGreaterThanOrEqual(waiting, 600)
+
+        for (isAutomatic, isAccessConfirmed) in [(false, true), (true, false), (true, true)] {
+            XCTAssertEqual(
+                FileScanner.traversalStallTimeout(isAutomatic: isAutomatic, isAccessConfirmed: isAccessConfirmed),
+                FileScanner.defaultTraversalStallTimeout
+            )
+        }
+    }
 }
 
 final class FileScannerHardLinkTests: XCTestCase {

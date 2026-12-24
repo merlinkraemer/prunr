@@ -8,7 +8,7 @@ Signup adds contacts to your Brevo list, then sends a transactional welcome emai
 https://merlinkraemer.github.io/prunr/download.html
 ```
 
-This page always resolves to the latest signed macOS zip from GitHub Releases. No manual updates when you ship a new alpha.
+This page always gives the latest signed and notarized DMG from GitHub Releases. No manual updates when you ship a new alpha.
 
 Optional template variable (set automatically by the API):
 
@@ -24,11 +24,13 @@ Optional template variable (set automatically by the API):
    - Thanks for joining the alpha
    - Big button/link: `{{ params.DOWNLOAD_URL }}` (label: **Download Prunr for Mac**)
    - Install steps:
-     - Unzip, drag to Applications
-     - First open: right-click → **Open** (Gatekeeper)
-     - Updates install automatically via Sparkle after that
+     - Open the DMG and drag Prunr to Applications
+     - Open Prunr. It sits in the menu bar, not in the Dock
+     - Prunr tells you when an update is ready
    - Link to contact you: merlins-internet.com / @merlinkraemer
 4. Save → note the **Template ID** (number in URL or template settings)
+
+The live template in Brevo may still have the old steps (unzip, right-click > Open, automatic updates). Compare it with the list above once.
 
 Sender must be a [verified sender](https://app.brevo.com/senders) in Brevo.
 

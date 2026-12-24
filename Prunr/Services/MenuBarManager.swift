@@ -169,6 +169,8 @@ final class MenuBarManager: NSObject {
     var isUpdaterAvailable = false
     var isUpdateAvailable = false
     private(set) var availableUpdateShortVersion: String?
+    /// How the last finished update check of this build ended, kept across launches.
+    private(set) var lastUpdateCheck = UpdateCheckRecord.stored(installedBuild: MenuBarManager.installedBuild)
     private var dismissedUpdateBannerToken: String?
 
     private static let dismissedUpdateBannerTokenKey = "dismissedUpdateBannerToken"
@@ -1021,7 +1023,10 @@ final class MenuBarManager: NSObject {
         updaterSettings = settings
         isUpdaterAvailable = true
         checkForUpdatesMenuItem?.isEnabled = true
-        notifyUpdateNotAvailable()
+        // Nothing was checked yet, so the last result and the dismissed notice stay.
+        isUpdateAvailable = false
+        availableUpdateShortVersion = nil
+        availableUpdateBuildVersion = nil
     }
 
     func disableUpdater() {
@@ -1042,14 +1047,48 @@ final class MenuBarManager: NSObject {
         availableUpdateShortVersion = shortVersion
         availableUpdateBuildVersion = buildVersion
         isUpdateAvailable = true
+        recordUpdateCheck(.found, version: shortVersion)
     }
 
     func notifyUpdateNotAvailable() {
+        clearAvailableUpdate()
+        // Sparkle reports a skipped version as "no update" from then on.
+        guard lastUpdateCheck?.result != .skipped else { return }
+        recordUpdateCheck(.upToDate)
+    }
+
+    func notifyUpdateSkipped(version: String) {
+        clearAvailableUpdate()
+        recordUpdateCheck(.skipped, version: version)
+    }
+
+    private func clearAvailableUpdate() {
         isUpdateAvailable = false
         availableUpdateShortVersion = nil
         availableUpdateBuildVersion = nil
         dismissedUpdateBannerToken = nil
         UserDefaults.standard.removeObject(forKey: Self.dismissedUpdateBannerTokenKey)
+    }
+
+    /// A failed check says nothing new, so an update found or skipped stays known.
+    func notifyUpdateCheckFailed() {
+        guard lastUpdateCheck?.result != .found, lastUpdateCheck?.result != .skipped else { return }
+        recordUpdateCheck(.failed)
+    }
+
+    private func recordUpdateCheck(_ result: UpdateCheckRecord.Result, version: String? = nil) {
+        let record = UpdateCheckRecord(
+            installedBuild: Self.installedBuild,
+            result: result,
+            version: version,
+            checkedAt: Date()
+        )
+        record.store()
+        lastUpdateCheck = record
+    }
+
+    private static var installedBuild: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
     }
 
     private func isAlreadyOnOrNewerThanUpdate(shortVersion: String, buildVersion: String) -> Bool {
@@ -1120,12 +1159,21 @@ final class MenuBarManager: NSObject {
 
     /// Applies scope changes that require deleting existing snapshots, then refreshes
     /// all visible menu-bar state so the popover reflects the new scope immediately.
-    func applyScopeChanges() async throws {
+    /// The folder switches only once the old history is gone: a history must never
+    /// hold two folders, and a failure before that leaves everything as it was.
+    func applyScopeChanges(
+        newFolder: URL? = nil,
+        quiesceTimeout: Duration = MenuBarManager.scanQuiesceTimeout
+    ) async throws {
         defer { isScopeChangeInProgress = false }
-        guard await quiesceScansForScopeChange() else {
+        guard await quiesceScansForScopeChange(timeout: quiesceTimeout) else {
             throw ScopeChangeError.scansDidNotStop
         }
         try await baselineService.resetBaseline()
+        if let newFolder {
+            SettingsStore.shared.setMainBasePath(newFolder)
+        }
+        SettingsStore.shared.clearPendingScopeChanges()
         await DatabaseCleanupService.shared.performAutoCleanup()
         await refreshAfterBaselineReset()
         configureFileWatcherIfNeeded()
@@ -1210,6 +1258,7 @@ final class MenuBarManager: NSObject {
         for trackedPaths: [TrackedPath],
         isFailedPathRetry: Bool = false,
         priority: TaskPriority? = nil,
+        traversalStallTimeout: TimeInterval? = nil,
         progressCallback: @escaping (TrackedPath, ScanService.ScanProgress) -> Void
     ) async throws -> [UUID: Snapshot] {
         // `effectiveTrackedPaths` already deduplicates nested paths, so all paths in
@@ -1231,6 +1280,7 @@ final class MenuBarManager: NSObject {
                         trackedPath: trackedPath,
                         skipLog: skipLog,
                         priority: priority,
+                        traversalStallTimeout: traversalStallTimeout,
                         progress: { progress in progressCallback(trackedPath, progress) }
                     )
                     snapshots[trackedPath.id] = snapshot
@@ -1249,6 +1299,7 @@ final class MenuBarManager: NSObject {
                                     trackedPath: capturedPath,
                                     skipLog: skipLog,
                                     priority: priority,
+                                    traversalStallTimeout: traversalStallTimeout,
                                     progress: { progress in progressCallback(capturedPath, progress) }
                                 )
                                 return (capturedPath, .success(snapshot))
@@ -1392,6 +1443,10 @@ final class MenuBarManager: NSObject {
                 try await createBaselines(
                     for: enabledPaths,
                     priority: isAutomatic ? .background : nil,
+                    traversalStallTimeout: FileScanner.traversalStallTimeout(
+                        isAutomatic: isAutomatic,
+                        isAccessConfirmed: isPermissionConfirmedForProtectedTraversal
+                    ),
                     progressCallback: progressCallback
                 )
             }
@@ -1474,13 +1529,13 @@ final class MenuBarManager: NSObject {
                 let label = URL(fileURLWithPath: path).lastPathComponent
                 runtimeBlockedLocations = [label.isEmpty ? path : label]
                 if !isAutomatic {
-                    errorMessage = "Permission denied: \(path)"
+                    errorMessage = ScanError.panelText(for: scanError, freeBytes: nil)
                 }
                 if !hadBaselineAtStart { noBaseline = true }
             } else {
                 Self.logger.error("Error loading inventory: \(error.localizedDescription, privacy: .public)")
                 if !isAutomatic {
-                    errorMessage = "Scan failed: \(error.localizedDescription)"
+                    errorMessage = ScanError.panelText(for: error, freeBytes: DiskFull.freeBytes())
                 }
                 if !hadBaselineAtStart { noBaseline = true }
             }
@@ -2574,8 +2629,8 @@ final class MenuBarManager: NSObject {
         }
     }
 
-    private func maybeCheckForUpdatesInBackgroundWhenOpeningPanel() {
-        guard isUpdaterAvailable, !isUpdateAvailable,
+    func maybeCheckForUpdatesInBackgroundWhenOpeningPanel() {
+        guard isUpdaterAvailable, automaticallyChecksForUpdates, !isUpdateAvailable,
               let checkForUpdatesInBackgroundHandler else {
             return
         }

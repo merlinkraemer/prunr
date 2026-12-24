@@ -88,6 +88,7 @@ actor BaselineService {
     ///
     /// - Parameters:
     ///   - trackedPath: The TrackedPath to scan
+    ///   - traversalStallTimeout: How long one folder read may block; nil uses the scanner's limit
     ///   - progress: Optional callback for scan progress updates
     /// - Returns: The created Snapshot
     /// - Throws: ScanError if scanning fails
@@ -96,6 +97,7 @@ actor BaselineService {
         ignoredNames: Set<String>? = nil,
         skipLog: ScanSkipLog? = nil,
         priority: TaskPriority? = nil,
+        traversalStallTimeout: TimeInterval? = nil,
         progress: ((ScanService.ScanProgress) -> Void)? = nil
     ) async throws -> Snapshot {
         // Get previous snapshot for delta calculation
@@ -127,6 +129,7 @@ actor BaselineService {
             completesSnapshot: false,
             skipLog: skipLog,
             priority: priority,
+            traversalStallTimeout: traversalStallTimeout,
             progress: progress
         )
         let snapshot = outcome.snapshot

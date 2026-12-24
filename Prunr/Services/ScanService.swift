@@ -149,6 +149,7 @@ actor ScanService {
         completesSnapshot: Bool = true,
         skipLog: ScanSkipLog? = nil,
         priority: TaskPriority? = nil,
+        traversalStallTimeout: TimeInterval? = nil,
         progress: ((ScanProgress) -> Void)?
     ) async throws -> ScanOutcome {
         let scanID = UUID()
@@ -200,6 +201,7 @@ actor ScanService {
                 cancellationToken: cancellationToken,
                 skipLog: skipLog,
                 priority: priority,
+                traversalStallTimeout: traversalStallTimeout,
                 progress: progress
             )
         } onCancel: {
@@ -219,6 +221,7 @@ actor ScanService {
         cancellationToken: ScanCancellationToken,
         skipLog: ScanSkipLog?,
         priority: TaskPriority?,
+        traversalStallTimeout: TimeInterval?,
         progress: ((ScanProgress) -> Void)?
     ) async throws -> ScanOutcome {
         // Capture volume free space before creating snapshot
@@ -340,7 +343,8 @@ actor ScanService {
                 cancellationToken: cancellationToken,
                 backpressure: backpressure,
                 skipLog: deniedLog,
-                priority: priority
+                priority: priority,
+                traversalStallTimeout: traversalStallTimeout
             )
 
             for try await result in stream {
@@ -546,16 +550,6 @@ actor ScanService {
             if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileReadNoPermissionError {
                 logger.error("Permission denied for path: \(path)")
                 throw ScanError.permissionDenied(path)
-            }
-
-            if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileWriteOutOfSpaceError {
-                logger.error("Out of disk space while scanning path: \(path)")
-                let wrapped = NSError(
-                    domain: "ScanService",
-                    code: NSFileWriteOutOfSpaceError,
-                    userInfo: [NSLocalizedDescriptionKey: "Out of disk space while writing scan data"]
-                )
-                throw ScanError.unknown(wrapped)
             }
 
             throw ScanError.unknown(error)

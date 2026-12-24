@@ -4,7 +4,7 @@ import SwiftUI
 /// optional Retry. Used for day one and for a history that cannot be read.
 struct ChangeFeedStateView: View {
     static func dayOneText(folder: ScanFolderName) -> String {
-        "Watching \(folder.phrase) since today. Changes show here from tomorrow."
+        "Watching \(folder.phrase) since today. Big changes will show up here."
     }
     static let failedText = "Couldn't read change history"
 

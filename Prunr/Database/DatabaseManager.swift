@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import OSLog
 
 /// Manages the SQLite database connection and migrations
 final class DatabaseManager {
@@ -72,7 +73,13 @@ final class DatabaseManager {
         if !appliedBefore.isEmpty, !historyResets.allSatisfy(appliedBefore.contains) {
             HistoryStart.restart(at: Date())
         }
-        try clearWorkingSetRefreshStagingSynchronously()
+        do {
+            try clearWorkingSetRefreshStagingSynchronously()
+        } catch {
+            // Leftovers of an interrupted refresh are never read again, so a full
+            // disk must not keep the history from opening. The next launch retries.
+            Logger.database.error("Could not clear leftover refresh rows: \(error.localizedDescription, privacy: .public)")
+        }
         PrunrInternalPaths.refreshCache()
     }
 
@@ -3020,6 +3027,17 @@ extension DatabaseManager {
 // MARK: - Custom Errors
 
 extension DatabaseManager {
+    /// What the alert says when Prunr cannot open its data at launch.
+    static func startupFailureText(_ error: any Error, freeBytes: Int64?) -> String {
+        if case DatabaseError.insufficientDiskForMigration(let required, _) = error {
+            return "Prunr needs about \(formattedBytes(required)) of free disk space to update its data. Free up some space and open Prunr again. Your history is kept."
+        }
+        if DiskFull.isCause(of: error, freeBytes: freeBytes) {
+            return "Your disk is full. Free up some space and open Prunr again. Your history is kept."
+        }
+        return "The database failed to initialize: \(error.localizedDescription)\n\nTry relaunching the app. If the problem persists, delete ~/Library/Application Support/Prunr and relaunch."
+    }
+
     enum DatabaseError: Error, LocalizedError {
         case directoryNotFound
         case notInitialized

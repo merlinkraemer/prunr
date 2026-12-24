@@ -3,6 +3,105 @@ import SwiftUI
 import ServiceManagement
 import OSLog
 
+/// How the last finished check for updates ended. Sparkle itself keeps only a
+/// date, which it also sets when a check fails.
+struct UpdateCheckRecord: Codable, Equatable {
+    enum Result: String, Codable {
+        case found
+        case upToDate
+        case failed
+        /// "Skip This Version" in the update window.
+        case skipped
+    }
+
+    static let defaultsKey = "lastUpdateCheckResult"
+
+    let installedBuild: String
+    let result: Result
+    /// The version that was found or skipped.
+    let version: String?
+    let checkedAt: Date
+
+    /// A result from before an update says nothing about the build that runs now.
+    static func stored(installedBuild: String, defaults: UserDefaults = .standard) -> UpdateCheckRecord? {
+        guard let data = defaults.data(forKey: defaultsKey),
+              let record = try? JSONDecoder().decode(UpdateCheckRecord.self, from: data),
+              record.installedBuild == installedBuild else { return nil }
+        return record
+    }
+
+    func store(defaults: UserDefaults = .standard) {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        defaults.set(data, forKey: Self.defaultsKey)
+    }
+
+    /// Sparkle reports "no update" as an error too (SUNoUpdateError).
+    static func isFailedCheck(_ error: NSError) -> Bool {
+        !(error.domain == "SUSparkleErrorDomain" && error.code == 1001)
+    }
+
+    /// `lastCheck` is Sparkle's own date, for checks without a stored result.
+    static func statusText(
+        record: UpdateCheckRecord?,
+        lastCheck: Date?,
+        isInReadOnlyPlace: Bool = false,
+        format: (Date) -> String
+    ) -> String {
+        if isInReadOnlyPlace {
+            return "Prunr can't update itself from here. Move it to Applications."
+        }
+        guard let record else {
+            return lastCheck.map { "Last checked \(format($0))." } ?? "Not checked yet."
+        }
+        switch record.result {
+        case .found:
+            return record.version.map { "Version \($0) is available." } ?? "An update is available."
+        case .upToDate:
+            return "Up to date. Last checked \(format(record.checkedAt))."
+        case .failed:
+            return "Could not check for updates. Last tried \(format(record.checkedAt))."
+        case .skipped:
+            return record.version.map { "You skipped version \($0)." } ?? "You skipped an update."
+        }
+    }
+}
+
+/// Whether macOS starts Prunr at login. macOS holds the truth: the user can
+/// change it in System Settings at any time.
+enum LoginItemState: Equatable {
+    case off
+    case on
+    /// Registered, but switched off or not yet allowed in System Settings.
+    case blocked
+
+    init(_ status: SMAppService.Status) {
+        switch status {
+        case .enabled: self = .on
+        case .requiresApproval: self = .blocked
+        default: self = .off
+        }
+    }
+}
+
+struct LoginItem {
+    var state: @MainActor () -> LoginItemState
+    var setEnabled: @MainActor (Bool) throws -> Void
+
+    static let system = LoginItem(
+        state: { LoginItemState(SMAppService.mainApp.status) },
+        setEnabled: { enabled in
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        }
+    )
+
+    /// Tests must never add the test host to the login items.
+    static let none = LoginItem(state: { .off }, setEnabled: { _ in })
+}
+
 /// Observable settings store managing user preferences via UserDefaults
 @MainActor
 @Observable
@@ -41,7 +140,6 @@ final class SettingsStore {
         static let customScanIgnores = "customScanIgnores"
         static let disabledPaths = "disabledPaths"
         static let disabledBoundaries = "disabledBoundaries"
-        static let launchAtLogin = "launchAtLogin"
         static let mainBasePath = "mainBasePath"
         static let selectedCommonPathIDs = "selectedCommonPathIDs"
         static let hasPendingScopeChanges = "hasPendingScopeChanges"
@@ -50,6 +148,7 @@ final class SettingsStore {
         static let automaticFullScanIntervalUserTouched = "automaticFullScanIntervalUserTouched"
         static let adaptiveFullScanIntervalApplied = "adaptiveFullScanIntervalApplied"
         static let legacyTrackingStartedAt = "trackingStartedAt"
+        static let legacyLaunchAtLogin = "launchAtLogin"
     }
 
     // MARK: - Constants
@@ -97,12 +196,25 @@ final class SettingsStore {
         didSet { Self.defaults.set(Array(disabledBoundaryNames), forKey: Keys.disabledBoundaries) }
     }
 
-    /// Launch app at system login
-    var launchAtLogin: Bool {
-        didSet {
-            Self.defaults.set(launchAtLogin, forKey: Keys.launchAtLogin)
-            updateLaunchAtLogin()
+    @ObservationIgnored
+    var loginItem = TestHost.isActive ? LoginItem.none : .system
+
+    /// What macOS said at the last look, see `refreshLoginItem`.
+    private(set) var loginItemState = LoginItemState.off
+
+    /// macOS refused the last change.
+    private(set) var didLoginItemChangeFail = false
+
+    var launchesAtLogin: Bool {
+        loginItemState == .on
+    }
+
+    /// Why the switch does not do what the user wants, if there is a reason.
+    var loginItemNote: String? {
+        if loginItemState == .blocked {
+            return "Turned off in System Settings. Turn Prunr on under Login Items."
         }
+        return didLoginItemChangeFail ? "macOS did not accept this. Change it under Login Items." : nil
     }
 
     /// Scope changes pending apply/reset
@@ -207,7 +319,17 @@ final class SettingsStore {
 
     // MARK: - Init
 
+    /// Older versions could add locations and switch them off. No control is left
+    /// for that, and Settings promises that only the one folder is watched.
+    static func dropExtraLocations(from defaults: UserDefaults) {
+        for key in [Keys.trackedPaths, Keys.selectedCommonPathIDs, Keys.disabledPaths] {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
     private init() {
+        Self.dropExtraLocations(from: Self.defaults)
+
         let home = FileManager.default.homeDirectoryForCurrentUser
         let defaultBasePath = TestHost.isActive ? Self.testBasePath : home.path
 
@@ -236,9 +358,6 @@ final class SettingsStore {
         // Load disabled boundaries
         self.disabledBoundaryNames = Set(Self.defaults.stringArray(forKey: Keys.disabledBoundaries) ?? [])
 
-        // Load launch at login
-        self.launchAtLogin = Self.defaults.bool(forKey: Keys.launchAtLogin)
-
         self.hasPendingScopeChanges = Self.defaults.bool(forKey: Keys.hasPendingScopeChanges)
 
         // Load category history retention days (default 30)
@@ -263,6 +382,25 @@ final class SettingsStore {
         self.selectedCommonPathIDs.formIntersection(Set(self.availableCommonPaths.map { $0.id.uuidString }))
 
         Self.defaults.removeObject(forKey: Keys.legacyTrackingStartedAt)
+        Self.defaults.removeObject(forKey: Keys.legacyLaunchAtLogin)
+    }
+
+    // MARK: - Launch at login
+
+    func refreshLoginItem() {
+        let state = loginItem.state()
+        if state != loginItemState { didLoginItemChangeFail = false }
+        loginItemState = state
+    }
+
+    func setLaunchesAtLogin(_ enabled: Bool) {
+        do {
+            try loginItem.setEnabled(enabled)
+        } catch {
+            Self.logger.error("Failed to update launch at login: \(error.localizedDescription, privacy: .public)")
+        }
+        loginItemState = loginItem.state()
+        didLoginItemChangeFail = launchesAtLogin != enabled
     }
 
     /// Call when the user picks a preset in Settings (not for adaptive updates).
@@ -324,7 +462,7 @@ final class SettingsStore {
     }
 
     func setMainBasePath(_ url: URL) {
-        let standardizedURL = url.standardizedFileURL
+        let standardizedURL = FolderChange.resolved(url)
         guard mainBasePath != standardizedURL.path else { return }
         mainBasePath = standardizedURL.path
         refreshAvailableCommonPaths(for: standardizedURL)
@@ -386,8 +524,12 @@ final class SettingsStore {
         markScopeChanged()
     }
 
+    /// The history starts over with the current folder. Names that older versions
+    /// could ignore go too: no control is left for them, and dropping them later
+    /// would list files that were there all along as new growth.
     func clearPendingScopeChanges() {
         hasPendingScopeChanges = false
+        if !customScanIgnores.isEmpty { customScanIgnores = [] }
     }
 
     func isCommonPath(_ path: TrackedPath) -> Bool {
@@ -460,17 +602,5 @@ final class SettingsStore {
 
     private static func loadAvailableCommonPaths(for baseURL: URL) -> [TrackedPath] {
         TrackedPath.commonPathPresets(baseDirectory: baseURL)
-    }
-
-    private func updateLaunchAtLogin() {
-        do {
-            if launchAtLogin {
-                try SMAppService.mainApp.register()
-            } else {
-                try SMAppService.mainApp.unregister()
-            }
-        } catch {
-            Self.logger.error("Failed to update launch at login: \(error.localizedDescription, privacy: .public)")
-        }
     }
 }

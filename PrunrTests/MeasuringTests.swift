@@ -540,13 +540,11 @@ final class MeasuringTests: PrunrTestCase {
 
     func testAccessTextNamesWhatAccessOpens() {
         let home = ScanFolderName(path: "/Users/tester", homePath: "/Users/tester")
-        XCTAssertEqual(home.accessReason, "So Prunr can see the Trash, Messages and Safari data.")
         XCTAssertEqual(home.accessDetail(isGranted: true, isFolderBlocked: false), "Lets Prunr see the Trash, Messages and Safari data in your home folder.")
         XCTAssertEqual(home.accessDetail(isGranted: false, isFolderBlocked: false), "Needed to see the Trash, Messages and Safari data in your home folder.")
         XCTAssertEqual(home.accessDetail(isGranted: false, isFolderBlocked: true), "Prunr cannot read your home folder.")
 
         let movies = ScanFolderName(path: "/Users/tester/Movies", homePath: "/Users/tester")
-        XCTAssertEqual(movies.accessReason, "So Prunr can see folders macOS protects.")
         XCTAssertEqual(movies.accessDetail(isGranted: false, isFolderBlocked: false), "Needed to see folders macOS protects in the Movies folder.")
     }
 }

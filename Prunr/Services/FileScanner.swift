@@ -194,8 +194,11 @@ final class FileScanner {
 
     private static let logger = Logger(subsystem: "com.prunr.FileScanner", category: "Scanning")
     static let defaultTraversalStallTimeout: TimeInterval = 30
+    /// macOS holds a folder read until its privacy question is answered.
+    static let unansweredQuestionStallTimeout: TimeInterval = 900
     static let defaultConsumerStallTimeout: TimeInterval = 900
-    static let defaultWatchdogInterval: TimeInterval = 5
+    /// Also how long Stop can take while a folder read is blocked.
+    static let defaultWatchdogInterval: TimeInterval = 1
     static let producerReservationChunk = 256
     static let progressMarkInterval: TimeInterval = 0.25
     static let progressMarkEntryInterval = 512
@@ -236,6 +239,12 @@ final class FileScanner {
         return stalledFor >= traversalStallTimeout ? stalledFor : nil
     }
 
+    /// Without Full Disk Access, macOS can ask about folders during a scan. A
+    /// scan the user started waits for the answer; background scans do not.
+    static func traversalStallTimeout(isAutomatic: Bool, isAccessConfirmed: Bool) -> TimeInterval {
+        isAutomatic || isAccessConfirmed ? defaultTraversalStallTimeout : unansweredQuestionStallTimeout
+    }
+
     static func shouldMarkProgress(now: TimeInterval, lastMarkedAt: TimeInterval, entriesSinceMark: Int) -> Bool {
         entriesSinceMark >= progressMarkEntryInterval || now - lastMarkedAt >= progressMarkInterval
     }
@@ -268,6 +277,7 @@ final class FileScanner {
     ///   - backpressure: Optional gate limiting outstanding unconsumed results
     ///   - skipLog: Optional record of entries skipped for lack of access
     ///   - priority: Priority of the traversal task; nil inherits the caller's
+    ///   - traversalStallTimeout: Overrides the scanner's stall limit for this scan
     /// - Returns: An AsyncThrowingStream that yields ScanResult values
     func scan(
         _ rootURL: URL,
@@ -275,11 +285,12 @@ final class FileScanner {
         cancellationToken: ScanCancellationToken? = nil,
         backpressure: ScanBackpressureGate? = nil,
         skipLog: ScanSkipLog? = nil,
-        priority: TaskPriority? = nil
+        priority: TaskPriority? = nil,
+        traversalStallTimeout: TimeInterval? = nil
     ) -> AsyncThrowingStream<ScanResult, Error> {
         return AsyncThrowingStream<ScanResult, Error> { continuation in
             let traversalState = ScanTraversalState(rootPath: rootURL.path)
-            let traversalStallTimeout = self.traversalStallTimeout
+            let traversalStallTimeout = traversalStallTimeout ?? self.traversalStallTimeout
             let consumerStallTimeout = self.consumerStallTimeout
             let watchdogInterval = self.watchdogInterval
             let watchdogTask = Task {
@@ -289,6 +300,12 @@ final class FileScanner {
 
                     let snapshot = traversalState.snapshot()
                     guard !snapshot.isFinished else { return }
+
+                    // The producer cannot see a cancel while it is blocked.
+                    if cancellationToken?.isCancelled == true {
+                        continuation.finish(throwing: ScanError.cancelled)
+                        return
+                    }
 
                     guard let stalledFor = Self.stalledDuration(
                         snapshot,

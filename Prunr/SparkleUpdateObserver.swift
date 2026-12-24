@@ -23,4 +23,24 @@ final class SparkleUpdateObserver: NSObject, SPUUpdaterDelegate {
     func updaterDidNotFindUpdate(_ updater: SPUUpdater, error: any Error) {
         menuBarManager?.notifyUpdateNotAvailable()
     }
+
+    func updater(
+        _ updater: SPUUpdater,
+        userDidMake choice: SPUUserUpdateChoice,
+        forUpdate updateItem: SUAppcastItem,
+        state: SPUUserUpdateState
+    ) {
+        guard choice == .skip else { return }
+        menuBarManager?.notifyUpdateSkipped(version: updateItem.displayVersionString)
+    }
+
+    /// Called after every check, also one that never reached the update server.
+    func updater(
+        _ updater: SPUUpdater,
+        didFinishUpdateCycleFor updateCheck: SPUUpdateCheck,
+        error: (any Error)?
+    ) {
+        guard let error, UpdateCheckRecord.isFailedCheck(error as NSError) else { return }
+        menuBarManager?.notifyUpdateCheckFailed()
+    }
 }
