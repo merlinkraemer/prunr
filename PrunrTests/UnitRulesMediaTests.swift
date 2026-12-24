@@ -109,6 +109,37 @@ final class UnitRulesMediaTests: XCTestCase {
         )
     }
 
+    func testProjectFoldersWithoutAbletonReadAsPlainFolders() {
+        let cases: [(String, String, String)] = [
+            ("Movies/Wedding Project/a.mov", "Movies/Wedding Project", "Wedding Project · Movies"),
+            ("Documents/School Project/a.pdf", "Documents/School Project", "School Project · Documents")
+        ]
+        for (relative, root, title) in cases {
+            let path = "/Users/tester/\(relative)"
+            XCTAssertEqual(key(path), "ableton-project|/Users/tester/\(root)", "the stored key stays")
+            XCTAssertEqual(name(path).title, title)
+            XCTAssertEqual(name(path).category, .mediaAndDocuments)
+            XCTAssertEqual(name(path).icon, .category)
+        }
+        XCTAssertEqual(name("/Users/tester/Music/Song Project/a.wav").title, "Ableton project · Song")
+        XCTAssertEqual(
+            name("/Users/tester/Documents/Ableton Projects/2026/Night Project/a.wav").title, "Ableton project · Night"
+        )
+    }
+
+    func testMusicAndVideoAppFoldersReadAsWhatTheyHold() {
+        let cases: [(String, String, GrowthCategory)] = [
+            ("Music/Logic Pro Library.bundle/a.aif", "Logic Pro sounds", .audioProduction),
+            ("Movies/CacheClip/a/x.dvcc", "DaVinci Resolve cache", .mediaAndDocuments),
+            ("Movies/iMovie Library.imovielibrary/a/b.mov", "iMovie Library", .mediaAndDocuments)
+        ]
+        for (relative, title, category) in cases {
+            XCTAssertEqual(name("/Users/tester/\(relative)").title, title)
+            XCTAssertEqual(name("/Users/tester/\(relative)").category, category)
+        }
+        XCTAssertEqual(name("/Library/Audio/Apple Loops/a.caf").title, "Apple Loops and audio plug-ins")
+    }
+
     func testAbletonUserLibrary() {
         let path = "/Users/tester/Music/Ableton/User Library/Samples/Imported/kick.wav"
         XCTAssertEqual(key(path), "ableton-library|/Users/tester/Music/Ableton/User Library")

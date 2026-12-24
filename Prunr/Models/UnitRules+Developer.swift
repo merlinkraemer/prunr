@@ -167,8 +167,8 @@ extension UnitRules {
 
     private static let dockerDetail = "images, containers, volumes"
 
-    /// "Docker disk": the Docker Desktop container and group container,
-    /// `~/.docker` and any stray `Docker.raw`.
+    /// "Docker disk": the Docker Desktop container and group container and any
+    /// stray `Docker.raw`. `~/.docker` holds models and settings.
     static let dockerRule = UnitRule(
         kind: .docker,
         resolve: { path in
@@ -184,7 +184,13 @@ extension UnitRules {
             }
             return nil
         },
-        name: { _ in UnitName(title: "Docker disk", context: dockerDetail, category: .developer, icon: .docker) }
+        name: { root in
+            // Models of Docker Model Runner; pruning images does not free them.
+            if root.lowercasedRelative == [".docker"] {
+                return UnitName(title: "Docker models and settings", category: .developer, icon: .docker)
+            }
+            return UnitName(title: "Docker disk", context: dockerDetail, category: .developer, icon: .docker)
+        }
     )
 
     static let colimaRule = UnitRule(
@@ -237,7 +243,15 @@ extension UnitRules {
 
     static let libraryCacheTools: Set<String> = [
         "ccache", "pip", "go-build", "homebrew", "pnpm", "yarn", "cocoapods", "pypoetry",
-        "node-gyp", "typescript", "deno", "electron", "ms-playwright", "cypress", "golangci-lint", "gopls"
+        "node-gyp", "typescript", "deno", "electron", "ms-playwright", "cypress", "golangci-lint", "gopls",
+        "org.swift.swiftpm", "lima"
+    ]
+
+    /// Cache folders whose own name says little.
+    private static let toolCacheTitles: [String: String] = [
+        "org.swift.swiftpm": "Swift package cache",
+        "ms-playwright": "Playwright browsers",
+        "lm-studio": "LM Studio models"
     ]
 
     static let libraryToolCacheRule = UnitRule(
@@ -251,6 +265,9 @@ extension UnitRules {
     )
 
     private static func toolCacheName(_ folder: String?) -> UnitName {
+        if let title = folder.flatMap({ toolCacheTitles[$0.lowercased()] }) {
+            return UnitName(title: title, category: .developer)
+        }
         guard let tool = folder.flatMap(UnitNamer.displayComponent) else {
             return UnitName(title: "Cache files", category: .developer)
         }
@@ -260,7 +277,7 @@ extension UnitRules {
 
     // MARK: Project markers (outermost wins)
 
-    private static let projectRoots = GrowthCategory.developerFolderNames
+    private static let projectRoots = GrowthCategory.projectFolderNames
     private static let globalPackageFolders: Set<String> = [
         ".npm-global", ".bun", ".yarn", ".nvm", ".volta", ".fnm", ".pnpm", ".pnpm-store", ".asdf"
     ]
@@ -334,6 +351,17 @@ extension UnitRules {
 
     private static let xdgDataFolders: Set<String> = ["share", "state"]
 
+    /// Tool folders that hold one big thing: say what it is.
+    private static let toolTitles: [String: (title: String, app: String?)] = [
+        ".lmstudio": ("LM Studio models", "LM Studio"),
+        ".android": ("Android emulators", "Android Studio"),
+        ".orbstack": ("OrbStack data", "OrbStack"),
+        ".bun": ("Bun packages", nil),
+        ".yarn": ("Yarn packages", nil),
+        ".pnpm-store": ("pnpm store", nil),
+        "containers": ("Podman disk", "Podman Desktop")
+    ]
+
     /// A hidden folder in home is a tool's state by Unix convention: `~/.codex`
     /// → "Codex data", one unit. XDG folders go one level deeper:
     /// `~/.local/share/<tool>`, `~/.local/state/<tool>`, `~/.config/<tool>`.
@@ -356,6 +384,12 @@ extension UnitRules {
         },
         name: { root in
             guard let rel = root.relative, let folder = rel.last else { return nil }
+            if let known = toolTitles[folder.lowercased()], rel.first != ".config" {
+                return UnitName(
+                    title: known.title, category: .developer,
+                    icon: known.app.map { .namedApp(name: $0, vendor: nil) } ?? .category
+                )
+            }
             let tool = String(folder.drop(while: { $0 == "." }))
             guard let readable = UnitNamer.displayComponent(tool) else {
                 return UnitName(title: "Tool data", category: .developer)

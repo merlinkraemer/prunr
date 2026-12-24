@@ -103,6 +103,28 @@ final class OwnerFeedTests: XCTestCase {
         XCTAssertEqual(try groups(slots, catalog: .empty).count, 2, "without the app the two cannot be matched")
     }
 
+    func testBackupsReadAsBackupsAndHistoryUnderAnOldCategoryStaysOneRow() throws {
+        let backup = "\(Self.lib)/Application Support/MobileSync/Backup/0/x"
+        XCTAssertEqual(try groups([slot(backup, hour: 9, net: 80 * Self.gb)]).map(\.rowTitle), ["iPhone and iPad backups"])
+
+        // A file that changes category is journaled as minus and plus in one place.
+        let disk = "\(Self.lib)/Group Containers/HUAQ24HBR6.dev.orbstack/data/x.raw"
+        func moved(_ category: String, hour: Int, net: Int64) -> JournalSlot {
+            let base = slot(disk, hour: hour, net: net)
+            return JournalSlot(
+                unitKey: base.unitKey, category: category, subcategory: "", source: .watch, slot: base.slot,
+                netBytes: net, grossBytes: abs(net), firstAt: base.firstAt, observedSince: nil
+            )
+        }
+        let rows = try groups([
+            moved("mediaAndDocuments", hour: 9, net: 20 * Self.gb),
+            moved("mediaAndDocuments", hour: 10, net: -20 * Self.gb),
+            moved("developer", hour: 10, net: 21 * Self.gb)
+        ])
+        XCTAssertEqual(rows.map(\.rowTitle), ["OrbStack"])
+        XCTAssertEqual(rows.first?.netBytes, 21 * Self.gb)
+    }
+
     func testSystemReadsSystemEvenWithOnePlace() throws {
         let groups = try groups([slot("\(Self.lib)/Preferences/com.acme.app.plist", hour: 9, net: 2 * Self.gb)])
         let system = try XCTUnwrap(groups.first)

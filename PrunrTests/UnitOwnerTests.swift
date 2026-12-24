@@ -116,6 +116,37 @@ final class UnitOwnerTests: XCTestCase {
         }
     }
 
+    /// Folders whose own name is neither the app's name nor its bundle id.
+    func testLibraryFoldersNamedAfterAVendorOrAGroupBelongToTheirApp() {
+        let orbStack = "Group Containers/HUAQ24HBR6.dev.orbstack"
+        let cases: [(path: String, root: String, owner: UnitOwner, shown: String)] = [
+            ("\(orbStack)/data/x.raw", orbStack, .app(id: "dev.kdrag0n.MacVirt"), "OrbStack"),
+            ("Application Support/BraveSoftware/Brave-Browser/x", "Application Support/BraveSoftware",
+             .app(id: "com.brave.Browser"), "Brave"),
+            ("Application Support/Blackmagic Design/DaVinci Resolve/x", "Application Support/Blackmagic Design",
+             .named("DaVinci Resolve"), "DaVinci Resolve"),
+            ("Application Support/Adobe/Common/Media Cache Files/x", "Application Support/Adobe/Common",
+             .named("Adobe media cache"), "Adobe media cache"),
+            ("Application Support/Google/DriveFS/1/x", "Application Support/Google/DriveFS",
+             .named("Google Drive"), "Google Drive"),
+            ("Caches/Google/AndroidStudio2026.1/x", "Caches/Google/AndroidStudio2026.1",
+             .named("Android Studio", vendor: "Google"), "Android Studio"),
+            ("Caches/JetBrains/IntelliJIdea2026.1/x", "Caches/JetBrains/IntelliJIdea2026.1",
+             .named("IntelliJ IDEA", vendor: "JetBrains"), "IntelliJ IDEA"),
+            ("Caches/JetBrains/WebStorm2025.3/x", "Caches/JetBrains/WebStorm2025.3",
+             .named("WebStorm", vendor: "JetBrains"), "WebStorm"),
+            ("Application Support/MobileSync/Backup/0/x", "Application Support/MobileSync",
+             .named("iPhone and iPad backups"), "iPhone and iPad backups")
+        ]
+        for entry in cases {
+            let path = "\(lib)/\(entry.path)"
+            XCTAssertEqual(UnitResolver.resolve(path: path, home: home), "library|\(lib)/\(entry.root)", "the stored key stays")
+            XCTAssertEqual(name(path).owner, entry.owner, path)
+            XCTAssertEqual(AppCatalog.empty.resolve(name(path).owner).displayName, entry.shown, path)
+        }
+        XCTAssertEqual(name("\(lib)/Application Support/MobileSync/Backup/0/x").standaloneTitle, "iPhone and iPad backups")
+    }
+
     func testDatedAndVersionedNamesReadAsTheirStem() {
         let backup = name("\(lib)/Application Support/Prunr-backup-20261014-1439/prunr.db")
         XCTAssertEqual(backup.title, "Prunr backup")

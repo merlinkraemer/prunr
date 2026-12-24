@@ -123,7 +123,7 @@ final class UnitResolverTests: XCTestCase {
         let cases: [(String, UnitOwner, String)] = [
             ("Containers/com.apple.Safari/Data/x", .app(id: "com.apple.Safari"), "App data"),
             ("Group Containers/group.com.apple.notes/db", .app(id: "com.apple.notes"), "Shared data"),
-            ("Group Containers/UBF8T346G9.Office/x", .named("Office"), "Shared data"),
+            ("Group Containers/UBF8T346G9.Office/x", .named("Microsoft Office"), "Shared data"),
             ("Group Containers/group.net.whatsapp.WhatsApp.shared/Message/x", .app(id: "net.whatsapp.WhatsApp"), "Shared data"),
             ("Caches/com.example.Widget/blob", .app(id: "com.example.Widget"), "Cache"),
             ("Caches/com.google.Chrome.helper/blob", .app(id: "com.google.Chrome"), "Cache"),

@@ -171,6 +171,47 @@ final class OwnerUnitsTests: PrunrTestCase {
         XCTAssertEqual(category("\(home)/Downloads/x.bin"), .downloads)
     }
 
+    /// The change list takes the category of the place, the Categories page
+    /// adds up files: both must agree, whatever the file's type.
+    func testFilesHaveTheCategoryOfTheirRow() {
+        let places: [(String, GrowthCategory)] = [
+            ("\(lib)/Developer/CoreSimulator/Devices/A", .developer),
+            ("\(lib)/Developer/Xcode/iOS DeviceSupport/18.0", .developer),
+            ("\(lib)/Developer/Xcode/Archives/2026/A.xcarchive", .developer),
+            ("\(lib)/Group Containers/HUAQ24HBR6.dev.orbstack/data", .developer),
+            ("\(lib)/pnpm/store/v10", .developer),
+            ("\(home)/.local/share/containers/podman", .developer),
+            ("\(home)/.bun/install", .developer),
+            ("\(home)/dev/game/assets", .developer),
+            ("\(home)/Documents/GitHub/acme", .developer),
+            ("\(home)/miniconda3/pkgs", .developer),
+            ("\(lib)/Group Containers/group.com.apple.notes", .cachesAndSystem),
+            ("\(lib)/Group Containers/group.net.whatsapp.WhatsApp.shared", .cachesAndSystem),
+            ("\(lib)/Application Support/Firefox/Profiles/a", .cachesAndSystem),
+            ("\(lib)/Application Support/MobileSync/Backup", .cachesAndSystem),
+            ("\(lib)/Caches/Ableton", .cachesAndSystem),
+            ("\(lib)/Messages/Attachments/ab", .cachesAndSystem),
+            ("\(lib)/CloudStorage/Dropbox/Work", .mediaAndDocuments),
+            ("\(lib)/Mobile Documents/com~apple~CloudDocs/Work", .mediaAndDocuments),
+            ("\(home)/Pictures/Trip.photoslibrary/database", .mediaAndDocuments),
+            ("\(home)/Movies/Wedding Project", .mediaAndDocuments),
+            ("\(home)/Music/Mixes", .mediaAndDocuments),
+            ("\(home)/Music/Song Project/Samples", .audioProduction),
+            ("\(home)/Music/Logic Pro Library.bundle", .audioProduction),
+            ("\(lib)/Application Support/Native Instruments", .audioProduction),
+            ("/opt/homebrew/Cellar/x", .applications),
+            ("/Library/Developer/CoreSimulator", .developer),
+            ("/Library/Application Support/GarageBand", .cachesAndSystem)
+        ]
+        for (place, expected) in places {
+            for file in ["data.img.raw", "a.sqlite", "a.png", "a.wav", "a.pdf", "a.mov", "Foo.app/Contents/x", "blob"] {
+                let path = "\(place)/\(file)"
+                XCTAssertEqual(category(path), expected, path)
+                XCTAssertEqual(name(path).category, expected, path)
+            }
+        }
+    }
+
     func testBuildOutputHomeFoldersAreDeveloper() {
         for path in ["\(home)/Builds/pad/out.bin", "\(home)/builds/pad/out.bin", "\(home)/Build/pad/out.bin"] {
             XCTAssertEqual(category(path), .developer, path)

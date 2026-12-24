@@ -156,17 +156,29 @@ enum GrowthCategory: String, CaseIterable, Codable, Identifiable {
             return .applications
         }
 
+        if isMediaBundlePath(lowerPath) {
+            return .mediaAndDocuments
+        }
+
+        if isHomebrewPath(lowerPath) || isUnderDirectory(lowerPath, "/usr/local"), !isGitPath(lowerPath) {
+            return .applications
+        }
+
         // High-confidence developer patterns (docker, node_modules, git, build artifacts, etc.)
         if isSpecificDeveloperPath(lowerPath, home: home) {
             return .developer
         }
 
-        if isAudioProductionPath(lowerPath) {
-            return .audioProduction
+        if let category = homeCategory(lowerPath, home: home) ?? sharedLibraryCategory(lowerPath) {
+            return category
         }
 
         if isApplicationsPath(lowerPath) {
             return .applications
+        }
+
+        if isAudioProductionPath(lowerPath) {
+            return .audioProduction
         }
 
         if isMediaAndDocumentsPath(lowerPath, home: home) {
@@ -177,27 +189,77 @@ enum GrowthCategory: String, CaseIterable, Codable, Identifiable {
             return .cachesAndSystem
         }
 
-        if isDevProjectPath(lowerPath, home: home) {
-            return .developer
-        }
-
-        return homeFolderCategory(lowerPath, home: home) ?? .other
+        return .other
     }
 
-    /// What is left in home: a hidden folder is a tool's state (Developer),
-    /// any visible folder or file is the user's (Media & Documents). Nil
-    /// outside home.
-    private static func homeFolderCategory(_ lowerPath: String, home: String) -> GrowthCategory? {
+    /// Inside home a file belongs to the category of its place, whatever its
+    /// type, so the Categories page adds up to what the change list says: a
+    /// photo in a chat app's data is app data, a sound in `~/dev` is Developer.
+    /// Nil outside home.
+    private static func homeCategory(_ lowerPath: String, home: String) -> GrowthCategory? {
         guard lowerPath.hasPrefix(home + "/") else { return nil }
-        let relative = lowerPath.dropFirst(home.count + 1)
-        guard let first = relative.split(separator: "/").first else { return nil }
-        return first.hasPrefix(".") ? .developer : .mediaAndDocuments
+        let parts = lowerPath.dropFirst(home.count + 1).split(separator: "/", maxSplits: 4)
+        guard let first = parts.first else { return nil }
+        if first == "library" { return libraryCategory(parts) }
+        if isAbletonProjectPath(lowerPath, home: home) { return .audioProduction }
+        if first.hasPrefix(".") || isDevProjectPath(lowerPath, home: home) { return .developer }
+        // Places are the first two folders below home (`UnitRules.placeRoot`).
+        let place = parts.prefix(2)
+        if first == "applications" || place.contains(where: { $0.hasSuffix(".app") }) { return .applications }
+        if place.contains(where: { audioFolderNames.contains(String($0)) }) { return .audioProduction }
+        return .mediaAndDocuments
     }
 
-    /// Home folders whose content is developer work by convention.
-    static let developerFolderNames: Set<String> = [
+    /// `~/Library/<area>/<item>`: app data, except the areas and items that
+    /// belong to developer tools, music software or the user's cloud files.
+    private static func libraryCategory(_ parts: [Substring]) -> GrowthCategory {
+        guard parts.count >= 2 else { return .cachesAndSystem }
+        switch parts[1] {
+        case "developer", "pnpm", "android":
+            return .developer
+        case "mobile documents", "cloudstorage":
+            return .mediaAndDocuments
+        case "audio":
+            return .audioProduction
+        case "application support":
+            return parts.count >= 3 && audioFolderNames.contains(String(parts[2])) ? .audioProduction : .cachesAndSystem
+        case "group containers":
+            return parts.count >= 3 && parts[2].hasSuffix(".dev.orbstack") ? .developer : .cachesAndSystem
+        default:
+            return .cachesAndSystem
+        }
+    }
+
+    /// The Mac-wide `/Library`: `/Library/Developer` holds simulators and
+    /// command line tools, `/Library/Audio` loops and plug-ins.
+    private static func sharedLibraryCategory(_ lowerPath: String) -> GrowthCategory? {
+        if isUnderDirectory(lowerPath, "/library/developer") { return .developer }
+        if isUnderDirectory(lowerPath, "/library/audio") { return .audioProduction }
+        if isUnderDirectory(lowerPath, "/library/application support") { return .cachesAndSystem }
+        return nil
+    }
+
+    /// Folders of music software, as a place in home or an item in
+    /// Application Support.
+    private static let audioFolderNames: Set<String> = [
+        "ableton", "splice", "native instruments", "kontakt", "samples",
+        "logic", "garageband", "audio music apps", "logic pro library.bundle"
+    ]
+
+    /// Home folders that hold projects. `build`, `dist` and `target` below them
+    /// are units of their own, so a new name here changes stored keys.
+    static let projectFolderNames: Set<String> = [
         "dev", "projects", "code", "repos", "src", "workspace", "developer", "xcode", "android",
         "builds", "build"
+    ]
+
+    /// Home folders whose content is developer work by convention.
+    static let developerFolderNames: Set<String> = projectFolderNames
+        .union(condaFolderNames)
+        .union(["go", "git", "github", "sites"])
+
+    static let condaFolderNames: Set<String> = [
+        "miniconda3", "anaconda3", "miniforge3", "mambaforge", "miniconda", "anaconda"
     ]
 
     static func subcategorize(path: String, home: String? = nil) -> GrowthSubcategory? {
@@ -241,6 +303,10 @@ enum GrowthCategory: String, CaseIterable, Codable, Identifiable {
             "com.apple.mail": "Mail",
             "com.tinyspeck.slackmacgap": "Slack",
             "com.hnc.Discord": "Discord",
+            "dev.kdrag0n.MacVirt": "OrbStack",
+            "com.blackmagic-design.DaVinciResolve": "DaVinci Resolve",
+            "com.blackmagic-design.DaVinciResolveLite": "DaVinci Resolve",
+            "com.microsoft.teams2": "Microsoft Teams",
             "com.apple.dt.Xcode": "Xcode",
             "com.docker.docker": "Docker",
             "com.brave.Browser": "Brave",
@@ -372,6 +438,7 @@ enum GrowthCategory: String, CaseIterable, Codable, Identifiable {
             || isBuildArtifactsPath(lowerPath, home: home)
             || isDatabasePath(lowerPath)
             || isPythonVenvPath(lowerPath)
+            || isCondaPath(lowerPath)
             || isDeveloperToolCachePath(lowerPath, home: home)
     }
 
@@ -471,14 +538,15 @@ enum GrowthCategory: String, CaseIterable, Codable, Identifiable {
             return true
         }
 
-        if lowerPath.contains("/library/") {
-            return lowerPath.hasSuffix(".sqlite")
-                || lowerPath.hasSuffix(".sqlite3")
-                || lowerPath.hasSuffix(".sqlite-wal")
-                || lowerPath.hasSuffix(".sqlite-shm")
-        }
-
         return false
+    }
+
+    /// The Anaconda and Miniconda installers put the shared copy in `/opt`.
+    private static func isCondaPath(_ lowerPath: String) -> Bool {
+        guard lowerPath.hasPrefix("/opt/"), let folder = lowerPath.dropFirst(5).split(separator: "/").first else {
+            return false
+        }
+        return condaFolderNames.contains(String(folder))
     }
 
     private static func isPythonVenvPath(_ lowerPath: String) -> Bool {
@@ -493,8 +561,8 @@ enum GrowthCategory: String, CaseIterable, Codable, Identifiable {
 
     private static func isDevProjectPath(_ lowerPath: String, home: String) -> Bool {
         guard lowerPath.hasPrefix(home + "/") else { return false }
-        let first = lowerPath.dropFirst(home.count + 1).split(separator: "/").first.map(String.init) ?? ""
-        return developerFolderNames.contains(first)
+        let first = lowerPath.dropFirst(home.count + 1).prefix { $0 != "/" }
+        return developerFolderNames.contains(String(first)) || isUnderDirectory(lowerPath, home + "/documents/github")
     }
 
     private static func isSteamGamePath(_ lowerPath: String) -> Bool {
@@ -511,6 +579,16 @@ enum GrowthCategory: String, CaseIterable, Codable, Identifiable {
     }
 
     // MARK: Audio Production
+
+    /// A `.als` set, or anything `UnitRules` shows as an Ableton project or library.
+    private static func isAbletonProjectPath(_ lowerPath: String, home: String) -> Bool {
+        if lowerPath.hasSuffix(".als") { return true }
+        if lowerPath.contains("/ableton/user library") || lowerPath.contains("/ableton/factory packs") { return true }
+        guard lowerPath.contains(" project/") || lowerPath.hasSuffix(" project") else { return false }
+        let folders = lowerPath.dropFirst(home.count + 1).split(separator: "/").map(String.init)
+        guard let project = folders.firstIndex(where: { $0.hasSuffix(" project") }) else { return false }
+        return UnitRules.holdsAbletonProjects(folders[..<project])
+    }
 
     private static func isAbletonPath(_ lowerPath: String) -> Bool {
         lowerPath.contains("/ableton/")
@@ -562,8 +640,8 @@ enum GrowthCategory: String, CaseIterable, Codable, Identifiable {
 
     private static func isHomebrewPath(_ lowerPath: String) -> Bool {
         lowerPath.hasPrefix("/opt/homebrew")
-            || lowerPath.hasPrefix("/usr/local/cellar")
-            || lowerPath.hasPrefix("/usr/local/caskroom")
+            || isUnderDirectory(lowerPath, "/usr/local/cellar")
+            || isUnderDirectory(lowerPath, "/usr/local/caskroom")
     }
 
     private static func isGlobalPackagePath(_ lowerPath: String) -> Bool {
@@ -577,6 +655,13 @@ enum GrowthCategory: String, CaseIterable, Codable, Identifiable {
     }
 
     // MARK: Media & Documents
+
+    /// Photos, iMovie and Final Cut libraries: everything inside is the user's media.
+    private static func isMediaBundlePath(_ lowerPath: String) -> Bool {
+        [".photoslibrary", ".fcpbundle", ".imovielibrary"].contains { suffix in
+            lowerPath.hasSuffix(suffix) || lowerPath.contains(suffix + "/")
+        }
+    }
 
     private static func isPhotoPath(_ lowerPath: String) -> Bool {
         if lowerPath.contains("photos library.photoslibrary") {

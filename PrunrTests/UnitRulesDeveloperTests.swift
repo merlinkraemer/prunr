@@ -27,7 +27,7 @@ final class UnitRulesDeveloperTests: XCTestCase {
             ("/Users/tester/Library/Developer/CoreSimulator/Devices/ABC/data/x", .xcodeSimulator, "/Users/tester/Library/Developer/CoreSimulator", "Simulators"),
             ("/Users/tester/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw", .docker, "/Users/tester/Library/Containers/com.docker.docker", "Docker disk"),
             ("/Users/tester/Library/Group Containers/group.com.docker/settings.json", .docker, "/Users/tester/Library/Group Containers/group.com.docker", "Docker disk"),
-            ("/Users/tester/.docker/desktop/vms/0/data/Docker.raw", .docker, "/Users/tester/.docker", "Docker disk"),
+            ("/Users/tester/.docker/desktop/vms/0/data/Docker.raw", .docker, "/Users/tester/.docker", "Docker models and settings"),
             ("/Users/tester/.colima/default/colima.yaml", .colima, "/Users/tester/.colima", "Docker disk · Colima"),
             ("/Users/tester/dev/acme/web/node_modules/react/index.js", .nodeModules, "/Users/tester/dev/acme/web/node_modules", "node_modules · web"),
             ("/Users/tester/dev/acme/node_modules/a/node_modules/b/x.js", .nodeModules, "/Users/tester/dev/acme/node_modules", "node_modules · acme"),
@@ -91,6 +91,62 @@ final class UnitRulesDeveloperTests: XCTestCase {
         XCTAssertEqual(docker.context, "images, containers, volumes")
         XCTAssertFalse(docker.title.localizedCaseInsensitiveContains("images"))
         XCTAssertEqual(name("/Users/tester/.colima/default/disk").context, "images, containers, volumes")
+    }
+
+    func testDockerModelsDoNotReadAsTheDockerDisk() {
+        let models = name("/Users/tester/.docker/models/blobs/sha256/x")
+        XCTAssertEqual(models.title, "Docker models and settings")
+        XCTAssertNil(models.context)
+        XCTAssertEqual(models.icon, .docker)
+        XCTAssertEqual(key("/Users/tester/.docker/models/blobs/sha256/x").rawValue, "docker|/Users/tester/.docker")
+    }
+
+    func testDeveloperToolsInLibraryAreNotSystem() {
+        let lib = "/Users/tester/Library"
+        let cases: [(path: String, root: String, title: String)] = [
+            ("pnpm/store/v10/x", "pnpm/store", "pnpm store"),
+            ("pnpm/global/5/x", "pnpm/global", "pnpm data"),
+            ("Android/sdk/system-images/x", "Android/sdk", "Android SDK"),
+            ("Developer/Xcode/UserData/Previews/x", "Developer/Xcode", "Xcode data"),
+            ("Developer/XCTestDevices/A/x", "Developer/XCTestDevices", "Test simulators"),
+            ("Developer/Toolchains/swift.xctoolchain/x", "Developer/Toolchains", "Swift toolchains"),
+            ("Caches/org.swift.swiftpm/repositories/x", "Caches/org.swift.swiftpm", "Swift package cache")
+        ]
+        for entry in cases {
+            let path = "\(lib)/\(entry.path)"
+            XCTAssertEqual(key(path).rawValue, "library|\(lib)/\(entry.root)", path)
+            XCTAssertEqual(name(path).title, entry.title, path)
+            XCTAssertEqual(name(path).owner, .category(.developer), path)
+        }
+    }
+
+    func testToolFoldersSayWhatTheyHold() {
+        let cases: [(path: String, key: String, title: String)] = [
+            (".lmstudio/models/a/b.gguf", "tool|/Users/tester/.lmstudio", "LM Studio models"),
+            (".cache/lm-studio/models/b.gguf", "package-cache|/Users/tester/.cache/lm-studio", "LM Studio models"),
+            (".android/avd/x.avd/x.img", "tool|/Users/tester/.android", "Android emulators"),
+            (".bun/install/cache/x", "tool|/Users/tester/.bun", "Bun packages"),
+            (".local/share/containers/podman/x.raw", "tool|/Users/tester/.local/share/containers", "Podman disk"),
+            ("miniconda3/pkgs/x", "place|/Users/tester/miniconda3/pkgs", "Conda packages"),
+            ("anaconda3/envs/ml/lib/x", "place|/Users/tester/anaconda3/envs", "Conda environments"),
+            ("go/pkg/mod/x", "place|/Users/tester/go/pkg", "Go modules"),
+            ("Documents/GitHub/acme/x.c", "place|/Users/tester/Documents/GitHub", "GitHub projects"),
+            ("git/acme/x.c", "place|/Users/tester/git/acme", "acme"),
+            ("Sites/acme/index.html", "place|/Users/tester/Sites/acme", "acme")
+        ]
+        for entry in cases {
+            let path = "/Users/tester/\(entry.path)"
+            XCTAssertEqual(key(path).rawValue, entry.key, path)
+            XCTAssertEqual(name(path).title, entry.title, path)
+            XCTAssertEqual(name(path).category, .developer, path)
+        }
+        XCTAssertEqual(name("/opt/anaconda3/pkgs/x").title, "Conda")
+        XCTAssertEqual(name("/opt/homebrew/Cellar/x/1/x").title, "Homebrew")
+    }
+
+    func testNewDeveloperFoldersKeepTheKeysOfTheirBuildOutput() {
+        XCTAssertEqual(key("/Users/tester/git/acme/build/out.o").rawValue, "place|/Users/tester/git/acme")
+        XCTAssertEqual(key("/Users/tester/Sites/acme/dist/a.js").rawValue, "place|/Users/tester/Sites/acme")
     }
 
     func testOutermostNodeModulesWinsEvenForNestedBuildFolders() {
