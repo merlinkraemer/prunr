@@ -265,7 +265,7 @@ private struct FolderSettingsTab: View {
     @State private var showingAppliedNotice = false
     @State private var applyStatusText = ""
     @State private var hasRequiredScanAccess: Bool? = nil
-    @State private var blockedScanAccessLocations: [String] = []
+    @State private var isFolderBlocked = false
     @State private var permissionRefreshTask: Task<Void, Never>? = nil
 
     private var isScanInProgress: Bool {
@@ -277,13 +277,7 @@ private struct FolderSettingsTab: View {
     }
 
     private var accessDetail: String {
-        guard hasRequiredScanAccess == false else {
-            return "Lets Prunr see Mail, Messages and Safari data in \(folder.phrase)."
-        }
-        guard !blockedScanAccessLocations.isEmpty else {
-            return "Needed to see Mail, Messages and Safari data in \(folder.phrase)."
-        }
-        return "Still blocked: \(blockedScanAccessLocations.prefix(4).joined(separator: ", "))"
+        folder.accessDetail(isGranted: hasRequiredScanAccess != false, isFolderBlocked: isFolderBlocked)
     }
 
     private var outsideFolderBytes: Int64 {
@@ -349,15 +343,13 @@ private struct FolderSettingsTab: View {
                     Section("Not watched") {
                         if outsideFolderBytes > 0 {
                             SettingsRow(
-                                title: "\(formattedBytes(outsideFolderBytes)) outside \(folder.phrase)",
-                                detail: "Shown as the last row in Categories."
+                                title: "\(formattedBytes(outsideFolderBytes)) not measured",
+                                detail: "\(folder.unmeasuredPlaces) Shown as the last row in Categories."
                             ) {
-                                Text("System, apps, other users")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                EmptyView()
                             }
                         } else {
-                            Text("Everything on this disk is inside \(folder.phrase).")
+                            Text(folder.unmeasuredPlaces)
                         }
                     }
                 }
@@ -549,7 +541,7 @@ private struct FolderSettingsTab: View {
             let report = await permissionsService.evaluateScanScopeAccessAsync(scanRootURLs: roots)
             guard !Task.isCancelled else { return }
             hasRequiredScanAccess = report.isGranted
-            blockedScanAccessLocations = report.blockedLocations
+            isFolderBlocked = report.isRootBlocked
         }
     }
 

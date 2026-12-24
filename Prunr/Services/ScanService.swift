@@ -1,4 +1,5 @@
 import Foundation
+import os
 import OSLog
 
 /// Actor that orchestrates file scanning and stores results in the database
@@ -135,6 +136,8 @@ actor ScanService {
         /// Set when the scan was asked to rebuild the history from file dates.
         let fileHistory: FileDateHistory?
         let entryCount: Int
+        /// The outermost places the system would not let the scan read.
+        let deniedRoots: [String]
     }
 
     func scanWithDrilldownIndex(
@@ -504,7 +507,7 @@ actor ScanService {
             if completesSnapshot {
                 completedSnapshot.lifecycle = .complete
             }
-            return ScanOutcome(snapshot: completedSnapshot, drilldownIndex: drilldownIndex, fileHistory: fileHistory, entryCount: count)
+            return ScanOutcome(snapshot: completedSnapshot, drilldownIndex: drilldownIndex, fileHistory: fileHistory, entryCount: count, deniedRoots: deniedRoots)
 
         } catch {
             // A failed DB write can stop consuming the stream before its normal
@@ -597,5 +600,138 @@ actor ScanService {
         } else {
             logger.info("Cleared working set because failed scan had no previous snapshot")
         }
+    }
+}
+
+/// What the last completed scan of a tracked path could not measure: places
+/// the system would not let it read, and places the skip rules of that time
+/// left out. When a later scan reads such a place for the first time, nobody
+/// can tell what is new in it, so its files count in the sizes and not as
+/// growth. Until that scan has run, the watcher leaves the place alone too.
+struct ScanCoverage: Codable, Equatable, Sendable {
+    /// The snapshot this describes. A record for another snapshot is stale
+    /// (an older version of the app has scanned since) and is not used.
+    var snapshotId: Int64
+    var rulesVersion: Int
+    /// Places that have never been readable. A folder that was read before and
+    /// is denied now is not one of them: its last known files are carried over.
+    var unreadableRoots: Set<String>
+
+    /// True when the last scan did not measure `path`.
+    func missed(_ path: String) -> Bool {
+        ScanSkipRules.skipped(path, inVersion: rulesVersion) || unreadableRoots.containsPathOrAncestor(of: path)
+    }
+
+    /// True when everything a journal key stands for was missed.
+    func missed(unitKey: String) -> Bool {
+        UnitKey(rawValue: unitKey).map { missed($0.rootPath) } ?? false
+    }
+}
+
+extension ScanCoverage {
+    private static let defaultsKey = "scanCoverageByTrackedPath"
+
+    /// What the scan behind `snapshotId`, the newest one, did not measure.
+    static func load(trackedPathId: UUID, snapshotId: Int64, home: String = UnitResolver.defaultHome) async throws -> ScanCoverage {
+        if let stored = stored(trackedPathId: trackedPathId), stored.snapshotId == snapshotId {
+            return stored
+        }
+        let guess = Guess(trackedPathId: trackedPathId, snapshotId: snapshotId, hasAccess: canList(home + fullAccessFolder))
+        let known = guesses.withLock { $0[guess] }
+        let folders: Set<String>
+        if let known {
+            folders = known
+        } else {
+            folders = try await unrecordedPrivateFolders(snapshotId: snapshotId, home: home, hasAccess: guess.hasAccess)
+            guesses.withLock { $0[guess] = folders }
+        }
+        return ScanCoverage(snapshotId: snapshotId, rulesVersion: 1, unreadableRoots: folders)
+    }
+
+    static func hasRecord(trackedPathId: UUID, snapshotId: Int64) -> Bool {
+        stored(trackedPathId: trackedPathId)?.snapshotId == snapshotId
+    }
+
+    func save(trackedPathId: UUID) {
+        var records = HistoryStart.store.dictionary(forKey: Self.defaultsKey) ?? [:]
+        records[trackedPathId.uuidString] = try? JSONEncoder().encode(self)
+        HistoryStart.store.set(records, forKey: Self.defaultsKey)
+    }
+
+    static func reset() {
+        HistoryStart.store.removeObject(forKey: defaultsKey)
+    }
+
+    private static func stored(trackedPathId: UUID) -> ScanCoverage? {
+        let records = HistoryStart.store.dictionary(forKey: defaultsKey)
+        return (records?[trackedPathId.uuidString] as? Data).flatMap { try? JSONDecoder().decode(ScanCoverage.self, from: $0) }
+    }
+
+    /// Every account has this folder, and only Full Disk Access opens it.
+    /// Looking at it never makes macOS ask.
+    private static let fullAccessFolder = "/Library/Application Support/com.apple.TCC"
+
+    /// Until the first scan writes a record, every watcher batch asks again.
+    private struct Guess: Hashable {
+        let trackedPathId: UUID
+        let snapshotId: Int64
+        let hasAccess: Bool
+    }
+
+    private static let guesses = OSAllocatedUnfairLock(initialState: [Guess: Set<String>]())
+
+    /// Snapshots from before these records do not say what was denied. With no
+    /// trace of `fullAccessFolder`, the other folders macOS can refuse are
+    /// unknown as well when the snapshot has nothing in them.
+    private static func unrecordedPrivateFolders(snapshotId: Int64, home: String, hasAccess: Bool) async throws -> Set<String> {
+        let db = DatabaseManager.shared
+        guard try await !db.hasSnapshotEntries(snapshotId: snapshotId, below: home + fullAccessFolder) else {
+            return []
+        }
+        var folders = [
+            fullAccessFolder, "/Library/Messages", "/Library/Safari", "/Library/Application Support/MobileSync",
+            "/Desktop", "/Documents", "/Downloads"
+        ].map { home + $0 }
+        // macOS may ask when another app's data is looked at, so only with access.
+        if hasAccess, let scannedAt = try await db.fetchSnapshotCreatedAt(snapshotId: snapshotId) {
+            for parent in ["/Library/Containers", "/Library/Group Containers"] {
+                folders += subfolders(of: home + parent, createdBefore: scannedAt)
+            }
+        }
+        var unknown: Set<String> = []
+        for folder in folders {
+            let isKnown = try await db.hasSnapshotEntries(snapshotId: snapshotId, below: folder)
+            if !isKnown { unknown.insert(folder) }
+        }
+        return unknown
+    }
+
+    private static func canList(_ folder: String) -> Bool {
+        guard let directory = opendir(folder) else { return false }
+        closedir(directory)
+        return true
+    }
+
+    private static func subfolders(of parent: String, createdBefore date: Date) -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: parent)) ?? []
+        return names.map { parent + "/" + $0 }.filter { path in
+            var info = stat()
+            guard lstat(path, &info) == 0 else { return false }
+            return FileDates(info).birth < date.timeIntervalSince1970
+        }
+    }
+}
+
+extension Set<String> {
+    /// True when the set holds `path` or a folder above it.
+    func containsPathOrAncestor(of path: String) -> Bool {
+        guard !isEmpty else { return false }
+        var current = path[...]
+        while !current.isEmpty {
+            if contains(String(current)) { return true }
+            guard let slash = current.lastIndex(of: "/") else { return false }
+            current = current[..<slash]
+        }
+        return contains("/")
     }
 }

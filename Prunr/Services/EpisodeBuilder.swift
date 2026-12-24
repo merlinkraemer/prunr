@@ -161,6 +161,11 @@ struct ChangeGroup: Identifiable, Equatable, Sendable {
     /// Growth of at least `largeGrowthBytes`.
     var isLargeGrowth: Bool { EpisodeBuilder.isLargeGrowth(netBytes) }
 
+    /// True when everything the group lost is still in the Trash.
+    var isMovedToTrash: Bool {
+        netBytes < 0 && episodes.allSatisfy { $0.netBytes >= 0 || $0.isMovedToTrash }
+    }
+
     var growthBytes: Int64 { episodes.filter { $0.netBytes > 0 }.reduce(Int64(0)) { $0 + $1.netBytes } }
 
     var shrinkBytes: Int64 { episodes.filter { $0.netBytes < 0 }.reduce(Int64(0)) { $0 + $1.netBytes } }
@@ -183,6 +188,20 @@ struct ChangeGroup: Identifiable, Equatable, Sendable {
         let downUnit = down.split(separator: " ").last.map(String.init) ?? ""
         let upText = upUnit == downUnit ? String(up.dropLast(upUnit.count + 1)) : up
         return "+\(upText) / -\(down)"
+    }
+
+    /// The line under a group's title. "moved to Trash" stands alone on the
+    /// row, which has no room for more; `spoken` leaves nothing out.
+    func caption(now: Date, calendar: Calendar, spoken: Bool = false) -> String? {
+        let soloPlace = FeedPage.soloPlace(of: self)
+        let isShort = isMovedToTrash && !spoken
+        let parts = [
+            isShort ? nil : EpisodeBuilder.sinceCaption(buildingSince: buildingSince, now: now, calendar: calendar),
+            EpisodeBuilder.trashCaption(isMovedToTrash: isMovedToTrash),
+            soloPlace.flatMap { EpisodeBuilder.pathCaption(for: $0) },
+            soloPlace == nil && !isShort ? splitText : nil
+        ].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
@@ -434,7 +453,11 @@ struct PlaceFold: Sendable {
 ///   of it moved in one slot that day; otherwise "a little each day since
 ///   <start day>". A row only a scan found has no caption.
 /// - Trash growth is a move and never counts; the Trash only counts shrinks,
-///   which read "Trash emptied".
+///   which read "Trash emptied". A shrink whose bytes came back somewhere else
+///   in the same live slot was put back, not emptied, and does not count either.
+/// - The week counts Trash growth only up to what the other places lost in the
+///   same slot: the rest came from outside the watched folder, where the loss
+///   is not seen (an app from /Applications).
 ///
 /// A count is folded from the whole journal on top of the checkpoint the prune
 /// saved at its cutoff (`carries`), so a place's rows do not move when the
@@ -484,7 +507,7 @@ enum EpisodeBuilder {
     ) -> ChangeFeed {
         let oldestDay = windowStart(now: now, calendar: calendar)
         let weekStart = GrowthJournalService.weekStart(now: now, calendar: calendar)
-        let trashGrowth = trashGrowthBySlot(slots)
+        let trashMoves = TrashMoves(slots)
 
         var weekNet: Int64 = 0
         var smallerChangeCount = 0
@@ -495,10 +518,13 @@ enum EpisodeBuilder {
             let isTrashPlace = placeSlots.contains { isTrash($0) }
             let days = groupByRunStartDay(placeSlots, calendar: calendar)
             for (day, daySlots) in days where day >= weekStart {
-                weekNet += daySlots.reduce(Int64(0)) { $0 + $1.netBytes }
+                weekNet += isTrashPlace ? trashMoves.weekBytes(of: daySlots) : daySlots.reduce(Int64(0)) { $0 + $1.netBytes }
             }
 
-            let folded = fold(carry: carries[identity], days: days, isTrashPlace: isTrashPlace)
+            let countedDays = isTrashPlace
+                ? groupByRunStartDay(trashMoves.withoutPutBack(placeSlots), calendar: calendar)
+                : days
+            let folded = fold(carry: carries[identity], days: countedDays, isTrashPlace: isTrashPlace)
             for crossing in folded.crossings where crossing.day >= oldestDay {
                 let episode = makeEpisode(
                     identity: identity,
@@ -508,7 +534,7 @@ enum EpisodeBuilder {
                     grossBytes: crossing.grossBytes,
                     countStart: crossing.countStart,
                     isTrashPlace: isTrashPlace,
-                    trashGrowth: trashGrowth,
+                    trashMoves: trashMoves,
                     home: home
                 )
                 rowsByDay[crossing.day, default: []].append(episode)
@@ -594,9 +620,13 @@ enum EpisodeBuilder {
         calendar: Calendar
     ) -> [String: PlaceCount] {
         var counts = carries
+        let trashMoves = TrashMoves(slots)
         for (identity, placeSlots) in Dictionary(grouping: slots, by: \.unitKey) {
-            let days = groupByRunStartDay(placeSlots, calendar: calendar)
             let isTrashPlace = placeSlots.contains { isTrash($0) }
+            let days = groupByRunStartDay(
+                isTrashPlace ? trashMoves.withoutPutBack(placeSlots) : placeSlots,
+                calendar: calendar
+            )
             counts[identity] = fold(carry: carries[identity], days: days, isTrashPlace: isTrashPlace).state
         }
         return counts
@@ -686,6 +716,11 @@ enum EpisodeBuilder {
         return formatter("HH:mm", calendar: calendar).string(from: episode.time)
     }
 
+    /// "moved to Trash": the amount left the place, not the disk.
+    static func trashCaption(isMovedToTrash: Bool) -> String? {
+        isMovedToTrash ? "moved to Trash" : nil
+    }
+
     static func sinceCaption(buildingSince: Date?, now: Date, calendar: Calendar) -> String? {
         guard let buildingSince,
               buildingSince < GrowthJournalService.weekStart(now: now, calendar: calendar) else { return nil }
@@ -704,17 +739,8 @@ enum EpisodeBuilder {
 
     // MARK: - Private
 
-    private static func isTrash(_ slot: JournalSlot) -> Bool {
+    fileprivate static func isTrash(_ slot: JournalSlot) -> Bool {
         UnitKey(rawValue: slot.unitKey)?.kind == .trash
-    }
-
-    /// How much the Trash grew in each slot.
-    private static func trashGrowthBySlot(_ slots: [JournalSlot]) -> [Int64: Int64] {
-        var growth: [Int64: Int64] = [:]
-        for slot in slots where isTrash(slot) {
-            growth[slot.slot, default: 0] += slot.netBytes
-        }
-        return growth.filter { $0.value > 0 }
     }
 
     /// Splits a unit's slots into runs and buckets each run under the local day
@@ -755,7 +781,7 @@ enum EpisodeBuilder {
         grossBytes: Int64,
         countStart: Date,
         isTrashPlace: Bool,
-        trashGrowth: [Int64: Int64],
+        trashMoves: TrashMoves,
         home: String
     ) -> ChangeEpisode {
         let first = daySlots[0]
@@ -787,11 +813,7 @@ enum EpisodeBuilder {
             title = "Trash emptied"
         }
 
-        var movedToTrash = false
-        if netBytes < 0 && !isTrashPlace {
-            let trashIn = Set(daySlots.map(\.slot)).reduce(Int64(0)) { $0 + (trashGrowth[$1] ?? 0) }
-            movedToTrash = trashIn * 100 >= -netBytes * trashMovePercent
-        }
+        let movedToTrash = netBytes < 0 && !isTrashPlace && trashMoves.explains(shrink: netBytes, in: daySlots)
 
         return ChangeEpisode(
             id: "\(identity)@\(Int64(day.timeIntervalSince1970))",
@@ -831,5 +853,63 @@ enum EpisodeBuilder {
         formatter.locale = Locale(identifier: "en_GB")
         formatter.dateFormat = format
         return formatter
+    }
+}
+
+/// What went into and came out of the Trash, slot by slot, next to what the
+/// other places lost and gained in the same slot.
+private struct TrashMoves {
+    private var trashNet: [Int64: Int64] = [:]
+    /// Everything the other places lost in the slot; negative.
+    private var lost: [Int64: Int64] = [:]
+    private var gainedByPlace: [Int64: [String: Int64]] = [:]
+
+    init(_ slots: [JournalSlot]) {
+        for slot in slots where EpisodeBuilder.isTrash(slot) {
+            trashNet[slot.slot, default: 0] += slot.netBytes
+        }
+        guard !trashNet.isEmpty else { return }
+
+        var netByPlace: [Int64: [String: Int64]] = [:]
+        for slot in slots where trashNet[slot.slot] != nil && !EpisodeBuilder.isTrash(slot) {
+            netByPlace[slot.slot, default: [:]][slot.unitKey, default: 0] += slot.netBytes
+        }
+        lost = netByPlace.mapValues { $0.values.filter { $0 < 0 }.reduce(0, +) }
+        gainedByPlace = netByPlace.mapValues { $0.filter { $0.value > 0 } }
+    }
+
+    /// True when the Trash took what a place lost in `slots`. When other places
+    /// lost something in the same slots too, the Trash must have taken all of
+    /// it, or just this place's amount: else what was deleted for good would
+    /// read as moved.
+    func explains(shrink: Int64, in slots: [JournalSlot]) -> Bool {
+        let indexes = Set(slots.map(\.slot))
+        let taken = indexes.reduce(Int64(0)) { $0 + max(trashNet[$1] ?? 0, 0) }
+        guard covers(taken, shrink) else { return false }
+        let lostByAll = indexes.reduce(Int64(0)) { $0 + (lost[$1] ?? 0) }
+        return covers(taken, lostByAll) || covers(shrink, taken)
+    }
+
+    /// What the Trash's own slots add to the week.
+    func weekBytes(of slots: [JournalSlot]) -> Int64 {
+        Dictionary(grouping: slots, by: \.slot).reduce(Int64(0)) { sum, entry in
+            let net = entry.value.reduce(Int64(0)) { $0 + $1.netBytes }
+            return sum + min(net, -(lost[entry.key] ?? 0))
+        }
+    }
+
+    /// The Trash's own slots without those whose bytes came back elsewhere. A
+    /// scan books a day or more into one slot, so an equal amount there proves
+    /// nothing.
+    func withoutPutBack(_ slots: [JournalSlot]) -> [JournalSlot] {
+        slots.filter { slot in
+            guard slot.source == .watch, let left = trashNet[slot.slot], left < 0, let gained = gainedByPlace[slot.slot]?.values else { return true }
+            let isPutBack = ([gained.reduce(0, +)] + gained).contains { covers($0, left) && covers(left, $0) }
+            return !isPutBack
+        }
+    }
+
+    private func covers(_ part: Int64, _ whole: Int64) -> Bool {
+        Double(part.magnitude) * 100 >= Double(whole.magnitude) * Double(EpisodeBuilder.trashMovePercent)
     }
 }

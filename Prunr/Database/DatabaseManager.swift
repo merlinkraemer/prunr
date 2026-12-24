@@ -1021,6 +1021,30 @@ extension DatabaseManager {
         }
     }
 
+    func hasSnapshotEntries(snapshotId: Int64, below folder: String) async throws -> Bool {
+        guard let dbPool = dbPool else {
+            throw DatabaseError.notInitialized
+        }
+
+        let prefix = Self.normalizePath(folder) + "/"
+        return try await dbPool.read { db in
+            try Bool.fetchOne(
+                db,
+                sql: """
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM dirs d
+                        CROSS JOIN paths p ON p.dirId = d.id
+                        CROSS JOIN snapshotEntry se INDEXED BY idx_snapshotEntry_snapshotId_pathId
+                            ON se.pathId = p.id AND se.snapshotId = ?
+                        WHERE d.path >= ? AND d.path < ?
+                    )
+                    """,
+                arguments: [snapshotId, prefix, Self.pathPrefixUpperBound(prefix)]
+            ) ?? false
+        }
+    }
+
     /// Deletes a snapshot and all its entries (cascade handled by schema)
     /// - Parameter id: The snapshot ID to delete
     func deleteSnapshot(id: Int64) async throws {
@@ -1845,6 +1869,42 @@ extension DatabaseManager {
                 }
             }
             return sizes
+        }
+    }
+
+    /// The outermost of `folders` the working set knows no file below: new,
+    /// renamed or moved in.
+    func foldersUnknownToWorkingSet(trackedPathId: UUID, folders: Set<String>) async throws -> Set<String> {
+        guard let dbPool = dbPool else {
+            throw DatabaseError.notInitialized
+        }
+        guard !folders.isEmpty else { return [] }
+
+        let trackedPathIdString = trackedPathId.uuidString
+        let parentsFirst = folders.map(Self.normalizePath).sorted()
+
+        return try await dbPool.read { db in
+            guard let key = try Int64.fetchOne(db, sql: "SELECT \(Self.workingSetKeySQL)", arguments: [trackedPathIdString]) else {
+                return []
+            }
+            let statement = try db.makeStatement(sql: """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM dirs d
+                    CROSS JOIN paths p ON p.dirId = d.id
+                    CROSS JOIN workingSetEntry wse ON wse.trackedPathKey = ? AND wse.pathId = p.id
+                    WHERE d.path >= ? AND d.path < ?
+                )
+                """)
+            var unknown: Set<String> = []
+            for folder in parentsFirst where !unknown.containsPathOrAncestor(of: folder) {
+                let prefix = folder + "/"
+                let isKnown = try Bool.fetchOne(statement, arguments: [key, prefix, Self.pathPrefixUpperBound(prefix)]) ?? true
+                if !isKnown {
+                    unknown.insert(folder)
+                }
+            }
+            return unknown
         }
     }
 
