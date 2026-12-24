@@ -167,3 +167,150 @@ test("invalid emails are rejected before touching the rate limit store", async (
     assert.equal(redis.commands.length, 0);
   } finally { redis.restore(); }
 });
+
+// --- sign-up outcomes, against a small Brevo stand-in that remembers contacts ---
+const CONTACTS_URL = "https://api.brevo.com/v3/contacts";
+const MAIL_URL = "https://api.brevo.com/v3/smtp/email";
+const LIST = 6;
+const WELCOME_TEMPLATE = 12;
+
+function installBrevo({ contacts = {}, fail = {} } = {}) {
+  const lists = new Map(Object.entries(contacts));
+  const calls = [];
+  const realFetch = global.fetch;
+  const saved = process.env.BREVO_WELCOME_TEMPLATE_ID;
+  const answer = (status, data = {}) => ({ ok: status < 300, status, json: async () => data });
+
+  global.fetch = async (url, { method = "GET", body, signal } = {}) => {
+    const data = body ? JSON.parse(body) : null;
+    calls.push({ method, url, body: data, signal });
+    const step = url === MAIL_URL ? (data.templateId ? "welcome" : "owner") : method === "GET" ? "lookup" : url === CONTACTS_URL ? "create" : "add";
+    if (fail[step] === "network") throw new TypeError("fetch failed");
+    if (fail[step]) return answer(fail[step], { code: "stubbed", message: "stubbed failure" });
+    if (step === "welcome" || step === "owner") return answer(201);
+    if (step === "create") {
+      if (lists.has(data.email) && !data.updateEnabled) return answer(400, { code: "duplicate_parameter", message: "Unable to create contact" });
+      lists.set(data.email, { listIds: [...new Set([...(lists.get(data.email)?.listIds || []), ...data.listIds])] });
+      return answer(201, { id: 1 });
+    }
+    if (step === "lookup") {
+      const contact = lists.get(decodeURIComponent(new URL(url).pathname.split("/").pop()));
+      return contact ? answer(200, contact) : answer(404, { code: "document_not_found" });
+    }
+    assert.equal(url, `${CONTACTS_URL}/lists/${LIST}/contacts/add`);
+    for (const email of data.emails) lists.get(email).listIds.push(LIST);
+    return answer(201, { contacts: { success: data.emails, failure: [] } });
+  };
+  process.env.BREVO_WELCOME_TEMPLATE_ID = String(WELCOME_TEMPLATE);
+
+  return {
+    calls, lists,
+    welcomeMails: () => calls.filter((call) => call.body?.templateId),
+    ownerMails: () => calls.filter((call) => call.body?.subject),
+    restore() {
+      global.fetch = realFetch;
+      if (saved === undefined) delete process.env.BREVO_WELCOME_TEMPLATE_ID;
+      else process.env.BREVO_WELCOME_TEMPLATE_ID = saved;
+    },
+  };
+}
+
+async function withBrevo(options, run) {
+  const brevo = installBrevo(options);
+  const originalError = console.error;
+  console.error = () => {};
+  try { await run(brevo); } finally { console.error = originalError; brevo.restore(); }
+}
+
+test("a new sign-up is put on the list, gets the welcome mail, and the owner hears about it", async () => {
+  await withBrevo({}, async (brevo) => {
+    const res = await subscribe({ email: "  New@Example.test " });
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body, { ok: true, duplicate: false });
+
+    assert.equal(brevo.calls[0].url, CONTACTS_URL);
+    assert.equal(brevo.calls[0].method, "POST");
+    assert.equal(brevo.calls[0].body.email, "new@example.test");
+    assert.deepEqual(brevo.calls[0].body.listIds, [LIST]);
+
+    assert.equal(brevo.welcomeMails().length, 1);
+    const welcome = brevo.welcomeMails()[0].body;
+    assert.deepEqual(welcome.to, [{ email: "new@example.test" }]);
+    assert.equal(welcome.templateId, WELCOME_TEMPLATE);
+    assert.deepEqual(welcome.params, { DOWNLOAD_URL: "https://merlinkraemer.github.io/prunr/download.html" });
+
+    assert.equal(brevo.ownerMails().length, 1);
+    assert.match(brevo.ownerMails()[0].body.textContent, /Welcome mail: sent/);
+  });
+});
+
+test("signing up twice answers 409 and neither mails nor counts again", async () => {
+  await withBrevo({}, async (brevo) => {
+    assert.equal((await subscribe({ email: "twice@example.test" })).statusCode, 200);
+    const again = await subscribe({ email: "twice@example.test" });
+    assert.equal(again.statusCode, 409);
+    assert.deepEqual(again.body, { ok: true, duplicate: true });
+    assert.equal(brevo.welcomeMails().length, 1);
+    assert.equal(brevo.ownerMails().length, 1);
+  });
+});
+
+test("a contact known from another list still gets on the Prunr list", async () => {
+  await withBrevo({ contacts: { "a+b@example.test": { listIds: [2] } } }, async (brevo) => {
+    const res = await subscribe({ email: "a+b@example.test" });
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body, { ok: true, duplicate: false });
+    assert.deepEqual(brevo.lists.get("a+b@example.test").listIds, [2, LIST]);
+    assert.equal(brevo.welcomeMails().length, 1);
+    assert.equal(brevo.ownerMails().length, 1);
+  });
+});
+
+test("someone who unsubscribed from the list is not put back by a sign-up anyone could send", async () => {
+  await withBrevo({ contacts: { "left@example.test": { listIds: [], listUnsubscribed: [LIST] } } }, async (brevo) => {
+    assert.equal((await subscribe({ email: "left@example.test" })).statusCode, 409);
+    assert.deepEqual(brevo.lists.get("left@example.test").listIds, []);
+    assert.equal(brevo.welcomeMails().length + brevo.ownerMails().length, 0);
+  });
+});
+
+test("a Brevo failure is never reported as a sign-up", async () => {
+  const known = { "known@example.test": { listIds: [2] } };
+  for (const fail of [{ create: 400 }, { create: 401 }, { create: 500 }, { create: "network" }, { lookup: 500 }, { add: 400 }, { add: "network" }]) {
+    await withBrevo({ contacts: known, fail }, async (brevo) => {
+      const res = await subscribe({ email: "known@example.test" });
+      assert.equal(res.statusCode, 502, JSON.stringify(fail));
+      assert.ok(res.body.error);
+      assert.equal(res.body.ok, undefined);
+      assert.equal(brevo.welcomeMails().length + brevo.ownerMails().length, 0, JSON.stringify(fail));
+    });
+  }
+});
+
+test("a lost welcome mail keeps the sign-up and is named in the owner mail", async () => {
+  await withBrevo({ fail: { welcome: 500 } }, async (brevo) => {
+    assert.equal((await subscribe({ email: "nomail@example.test" })).statusCode, 200);
+    assert.match(brevo.ownerMails()[0].body.textContent, /Welcome mail: FAILED/);
+  });
+  await withBrevo({}, async (brevo) => {
+    delete process.env.BREVO_WELCOME_TEMPLATE_ID;
+    assert.equal((await subscribe({ email: "off@example.test" })).statusCode, 200);
+    assert.equal(brevo.welcomeMails().length, 0);
+    assert.match(brevo.ownerMails()[0].body.textContent, /Welcome mail: off/);
+  });
+});
+
+test("a failed owner mail does not turn a sign-up into an error", async () => {
+  await withBrevo({ fail: { owner: 500 } }, async (brevo) => {
+    assert.equal((await subscribe({ email: "owner@example.test" })).statusCode, 200);
+    assert.equal(brevo.welcomeMails().length, 1);
+  });
+});
+
+test("every Brevo call gives up before the page does", async () => {
+  await withBrevo({ contacts: { "slow@example.test": { listIds: [2] } } }, async (brevo) => {
+    await subscribe({ email: "slow@example.test" });
+    assert.equal(brevo.calls.length, 5);
+    for (const { url, signal } of brevo.calls) assert.ok(signal instanceof AbortSignal, `${url} has no time limit`);
+  });
+});
