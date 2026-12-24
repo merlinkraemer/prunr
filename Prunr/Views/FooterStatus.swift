@@ -35,9 +35,10 @@ enum FooterStatus: Equatable {
         if refreshFailed { return .refreshFailed }
         if let scanText { return .scanning(scanText, progress: scanProgress) }
         if isRefreshing { return .refreshing }
-        if foldersNotReadable, groupDay == nil { return .foldersNotReadable }
-        if updateAvailable { return .updateAvailable }
         if let groupDay { return .groupDay(groupDay) }
+        // Missing access lasts, the update notice can be dismissed: this way both get seen.
+        if updateAvailable { return .updateAvailable }
+        if foldersNotReadable { return .foldersNotReadable }
         if preview != .live { return .preview(preview) }
         if let watchingSinceToday { return .watchingSince(watchingSinceToday) }
         if let updatedAt { return .updated(updatedAt) }

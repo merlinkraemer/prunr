@@ -68,10 +68,67 @@ final class SettingsSelectionModel {
     }
 }
 
+/// The feedback form's contents. They outlive the tab and the window, so a
+/// half-written message is still there after looking something up.
+@MainActor
+@Observable
+final class FeedbackDraft {
+    typealias Sender = (_ message: String, _ email: String, _ diagnostics: Data) async throws -> Void
+
+    var message = "" {
+        didSet { if message != oldValue { clearNotice() } }
+    }
+    var email = "" {
+        didSet { if email != oldValue { clearNotice() } }
+    }
+    private(set) var notice = ""
+    private(set) var noticeIsError = false
+    private(set) var isSending = false
+
+    var canSend: Bool {
+        !isSending && !trimmedMessage.isEmpty
+    }
+
+    private var trimmedMessage: String {
+        message.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func send(diagnostics: Data?, using sender: Sender) async {
+        guard canSend else { return }
+        guard let diagnostics else {
+            show("Could not prepare diagnostics. Show the report in Finder and send it manually.", isError: true)
+            return
+        }
+
+        let sentMessage = trimmedMessage
+        isSending = true
+        clearNotice()
+        do {
+            try await sender(sentMessage, email.trimmingCharacters(in: .whitespacesAndNewlines), diagnostics)
+            // Keep what was typed while the message was on its way.
+            if trimmedMessage == sentMessage { message = "" }
+            show("Feedback sent. Thank you.", isError: false)
+        } catch {
+            show(FeedbackServiceError.userFacingMessage(for: error), isError: true)
+        }
+        isSending = false
+    }
+
+    private func show(_ text: String, isError: Bool) {
+        notice = text
+        noticeIsError = isError
+    }
+
+    private func clearNotice() {
+        show("", isError: false)
+    }
+}
+
 struct SettingsView: View {
     @State private var settingsStore = SettingsStore.shared
     @State private var devMode = DevMode.shared
     let selection: SettingsSelectionModel
+    let feedback: FeedbackDraft
     @State private var isApplyingScopeChanges = false
 
     private var shownTab: SettingsTab {
@@ -86,7 +143,7 @@ struct SettingsView: View {
             case .folder:
                 FolderSettingsTab(settingsStore: settingsStore, isApplyingScopeChanges: $isApplyingScopeChanges)
             case .feedback:
-                FeedbackSettingsTab()
+                FeedbackSettingsTab(draft: feedback)
             case .developer:
                 DeveloperSettingsTab()
             }
@@ -94,13 +151,22 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .frame(width: 560, height: 480)
         .disabled(isApplyingScopeChanges)
-        .overlay {
-            if isApplyingScopeChanges {
-                Color.black.opacity(0.12)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(true)
-            }
-        }
+    }
+}
+
+/// What the Folder tab says while the space outside the folder is unknown.
+enum OutsideFolderNote {
+    /// Nil when the sizes are complete and the number can be shown.
+    static func text(
+        isScanning: Bool,
+        hasFinishedScan: Bool,
+        hasInventory: Bool,
+        isInventoryLoading: Bool
+    ) -> String? {
+        guard hasFinishedScan else { return "Known after the first scan." }
+        if isScanning { return "Known after this scan." }
+        if hasInventory { return nil }
+        return isInventoryLoading ? "Loading…" : "Known after the next scan."
     }
 }
 
@@ -297,6 +363,8 @@ private struct FolderSettingsTab: View {
     @State private var showingAppliedNotice = false
     @State private var applyStatusText = ""
     @State private var hasRequiredScanAccess: Bool? = nil
+    @State private var needsFullDiskAccess = true
+    @State private var isInventoryLoading = true
     @State private var blockedScanAccessLocations: [String] = []
     @State private var permissionRefreshTask: Task<Void, Never>? = nil
 
@@ -327,6 +395,7 @@ private struct FolderSettingsTab: View {
     }
 
     private var accessDetail: String {
+        if !needsFullDiskAccess { return "Prunr can read \(folder.phrase) without it." }
         guard hasRequiredScanAccess == false else {
             return "Lets Prunr see Mail, Messages and Safari data in \(folder.phrase)."
         }
@@ -334,6 +403,15 @@ private struct FolderSettingsTab: View {
             return "Needed to see Mail, Messages and Safari data in \(folder.phrase)."
         }
         return "Still blocked: \(blockedScanAccessLocations.prefix(4).joined(separator: ", "))"
+    }
+
+    private var outsideFolderNote: String? {
+        OutsideFolderNote.text(
+            isScanning: manager?.isLoading == true && manager?.isAutoScanning == false,
+            hasFinishedScan: manager?.noBaseline == false,
+            hasInventory: manager?.hasDisplayableInventory == true,
+            isInventoryLoading: isInventoryLoading
+        )
     }
 
     private var outsideFolderBytes: Int64 {
@@ -382,6 +460,9 @@ private struct FolderSettingsTab: View {
                     Section("Access") {
                         SettingsRow(title: "Full Disk Access", detail: accessDetail) {
                             switch hasRequiredScanAccess {
+                            case true? where !needsFullDiskAccess:
+                                Text("Not needed")
+                                    .foregroundStyle(.secondary)
                             case true?:
                                 Label("Granted", systemImage: "checkmark.circle.fill")
                                     .foregroundStyle(.green)
@@ -397,7 +478,10 @@ private struct FolderSettingsTab: View {
                     }
 
                     Section("Not watched") {
-                        if outsideFolderBytes > 0 {
+                        if let outsideFolderNote {
+                            Text(outsideFolderNote)
+                                .foregroundStyle(.secondary)
+                        } else if outsideFolderBytes > 0 {
                             SettingsRow(
                                 title: "\(formattedBytes(outsideFolderBytes)) outside \(folder.phrase)",
                                 detail: "Shown as the last row in Categories."
@@ -489,6 +573,13 @@ private struct FolderSettingsTab: View {
         }
         .onAppear {
             refreshScanAccess()
+        }
+        .task {
+            // After a restart only the panel has loaded the sizes so far.
+            if let manager, !manager.noBaseline, !manager.hasDisplayableInventory {
+                _ = await manager.loadQuickInventory()
+            }
+            isInventoryLoading = false
         }
         .onDisappear {
             permissionRefreshTask?.cancel()
@@ -618,6 +709,7 @@ private struct FolderSettingsTab: View {
             let report = await permissionsService.evaluateScanScopeAccessAsync(scanRootURLs: roots)
             guard !Task.isCancelled else { return }
             hasRequiredScanAccess = report.isGranted
+            needsFullDiskAccess = report.needsFullDiskAccess
             blockedScanAccessLocations = report.blockedLocations
         }
     }
@@ -630,12 +722,8 @@ private struct FolderSettingsTab: View {
 // MARK: - Feedback
 
 private struct FeedbackSettingsTab: View {
-    @State private var feedbackMessage = ""
-    @State private var feedbackEmail = ""
-    @State private var feedbackNotice = ""
-    @State private var feedbackNoticeIsError = false
+    @Bindable var draft: FeedbackDraft
     @State private var diagnosticsNotice = ""
-    @State private var isSendingFeedback = false
     @FocusState private var feedbackFocused: Bool
 
     var body: some View {
@@ -645,33 +733,33 @@ private struct FeedbackSettingsTab: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                TextEditor(text: $feedbackMessage)
+                TextEditor(text: $draft.message)
                     .focused($feedbackFocused)
                     .frame(minHeight: 110)
                     .accessibilityLabel("Feedback message")
 
-                TextField("Email for a reply (optional)", text: $feedbackEmail)
+                TextField("Email for a reply (optional)", text: $draft.email)
                     .textFieldStyle(.roundedBorder)
 
                 Button {
                     sendFeedback()
                 } label: {
                     HStack(spacing: 8) {
-                        if isSendingFeedback {
+                        if draft.isSending {
                             ProgressView()
                                 .controlSize(.small)
                         } else {
                             Image(systemName: "paperplane")
                         }
-                        Text(isSendingFeedback ? "Sending…" : "Send Feedback")
+                        Text(draft.isSending ? "Sending…" : "Send Feedback")
                     }
                 }
-                .disabled(isSendingFeedback || feedbackMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(!draft.canSend)
 
-                if !feedbackNotice.isEmpty {
-                    Text(feedbackNotice)
+                if !draft.notice.isEmpty {
+                    Text(draft.notice)
                         .font(.caption)
-                        .foregroundStyle(feedbackNoticeIsError ? .red : .green)
+                        .foregroundStyle(draft.noticeIsError ? .red : .green)
                 }
             }
 
@@ -697,32 +785,11 @@ private struct FeedbackSettingsTab: View {
     }
 
     private func sendFeedback() {
-        let message = feedbackMessage.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !message.isEmpty else { return }
-        guard let diagnostics = MenuBarManager.shared?.prepareDiagnosticsAttachment() else {
-            feedbackNotice = "Could not prepare diagnostics. Show the report in Finder and send it manually."
-            feedbackNoticeIsError = true
-            return
-        }
-
-        isSendingFeedback = true
-        feedbackNotice = ""
-        feedbackNoticeIsError = false
+        let diagnostics = MenuBarManager.shared?.prepareDiagnosticsAttachment()
         Task {
-            do {
-                try await FeedbackService.send(
-                    message: message,
-                    email: feedbackEmail.trimmingCharacters(in: .whitespacesAndNewlines),
-                    diagnostics: diagnostics
-                )
-                feedbackMessage = ""
-                feedbackNotice = "Feedback sent. Thank you."
-                feedbackNoticeIsError = false
-            } catch {
-                feedbackNotice = FeedbackServiceError.userFacingMessage(for: error)
-                feedbackNoticeIsError = true
+            await draft.send(diagnostics: diagnostics) { message, email, diagnostics in
+                try await FeedbackService.send(message: message, email: email, diagnostics: diagnostics)
             }
-            isSendingFeedback = false
         }
     }
 }
@@ -894,5 +961,5 @@ private struct DeveloperSettingsTab: View {
 }
 
 #Preview {
-    SettingsView(selection: SettingsSelectionModel())
+    SettingsView(selection: SettingsSelectionModel(), feedback: FeedbackDraft())
 }

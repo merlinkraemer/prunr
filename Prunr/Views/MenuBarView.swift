@@ -6,6 +6,20 @@ private func menuBarViewDirectoryExists(at url: URL) -> Bool {
     return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
 }
 
+private extension View {
+    /// The one card look of setup, the first scan and the loading state.
+    func cardBackground() -> some View {
+        background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+    }
+}
+
 struct MenuBarView: View {
     @Bindable var manager: MenuBarManager
 
@@ -14,22 +28,13 @@ struct MenuBarView: View {
     @State private var settingsHover = false
     @State private var refreshHover = false
     @State private var hasRequiredScanAccess: Bool? = nil
+    @State private var needsFullDiskAccess = true
     @State private var blockedScanAccessLocations: [String] = []
     @State private var isBootstrapping = true
     @State private var permissionsService = PermissionsService.shared
     @State private var highlightedStorageSegmentID: String? = nil
-    @State private var customOnboardingFolderPath: URL? = {
-        if let pathString = UserDefaults.standard.string(forKey: "onboardingChosenFolderPath") {
-            return URL(fileURLWithPath: pathString, isDirectory: true)
-        }
-        return nil
-    }()
-    @State private var onboardingChosenFolderPath: URL? = {
-        if let pathString = UserDefaults.standard.string(forKey: "onboardingChosenFolderPath") {
-            return URL(fileURLWithPath: pathString, isDirectory: true)
-        }
-        return nil
-    }()
+    @State private var customOnboardingFolderPath = MenuBarView.storedOnboardingFolder()
+    @State private var onboardingChosenFolderPath = MenuBarView.storedOnboardingFolder()
     @State private var drillTransitionCoordinator = DrilldownTransitionCoordinator()
     @State private var displayedHeader = HeaderScreen.feed
     /// The change list is the root page; the category overview and its drill
@@ -55,12 +60,8 @@ struct MenuBarView: View {
         let path = SettingsStore.shared.mainBasePath
         return menuBarViewDirectoryExists(at: URL(fileURLWithPath: path, isDirectory: true))
     }()
-    @State private var onboardingChosenFolderExists = {
-        if let pathString = UserDefaults.standard.string(forKey: "onboardingChosenFolderPath") {
-            return menuBarViewDirectoryExists(at: URL(fileURLWithPath: pathString, isDirectory: true))
-        }
-        return false
-    }()
+    @State private var onboardingChosenFolderExists = MenuBarView.storedOnboardingFolder()
+        .map { menuBarViewDirectoryExists(at: $0) } ?? false
     @State private var skippedFullDiskAccess = false
     /// The switch on the scan page. Nothing happens before Start Scan.
     @State private var launchAtLoginChoice: Bool? = nil
@@ -176,6 +177,11 @@ struct MenuBarView: View {
         hasRequiredScanAccess == true
     }
 
+    /// The chosen folder can be read as it is, so there is nothing to allow.
+    private var isFullDiskAccessNotNeeded: Bool {
+        !isOnboardingPreview && onboardingPermissionSatisfied && !needsFullDiskAccess
+    }
+
     private var onboardingCanStartScan: Bool {
         OnboardingPage.canStartScan(accessGranted: onboardingPermissionSatisfied, accessSkipped: skippedFullDiskAccess)
     }
@@ -288,10 +294,6 @@ struct MenuBarView: View {
         // Close the popover first via manager to ensure state sync
         manager.closePopover()
 
-        // Set settings tab to "Paths" before opening (ISS-034)
-        // Paths tab is tag 1 in SettingsView
-        UserDefaults.standard.set(1, forKey: "settingsSelectedTab")
-
         // Use manager's programmatic settings opener (SwiftUI \.openSettings is
         // unavailable because we use a pure AppKit entry point without a Settings scene).
         manager.openSettings()
@@ -364,6 +366,7 @@ struct MenuBarView: View {
             refreshScanAccess()
         }
         .onChange(of: settingsStore.mainBasePath) { _, _ in
+            followFolderChangedInSettings()
             refreshFolderAvailability()
             refreshScanAccess()
         }
@@ -480,15 +483,7 @@ struct MenuBarView: View {
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 18)
             .padding(.vertical, 22)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.primary.opacity(0.045))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
-            )
-            .shadow(color: .black.opacity(0.08), radius: 16, x: 0, y: 10)
+            .cardBackground()
             .padding(.horizontal, 16)
 
             Spacer(minLength: 0)
@@ -643,9 +638,10 @@ struct MenuBarView: View {
                         }
                     } label: {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
-                            .frame(width: 20, height: 20)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .padding(.leading, 18)
+                            .frame(width: 52, height: HeaderRowMetrics.height, alignment: .leading)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -653,8 +649,7 @@ struct MenuBarView: View {
 
                     Spacer()
                 }
-                .padding(.leading, 16)
-                .padding(.top, 12)
+                .padding(.top, 5)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 82, maxHeight: 82, alignment: .top)
@@ -707,6 +702,7 @@ struct MenuBarView: View {
             .background(Capsule().fill(pillFill))
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
         .disabled(!isUnlocked)
     }
 
@@ -763,14 +759,24 @@ struct MenuBarView: View {
         case .permissions:
             onboardingCard(
                 title: "Allow access to your files",
-                subtitle: "So Prunr can measure every folder.",
+                subtitle: isFullDiskAccessNotNeeded
+                    ? "Not needed. Prunr can read \(scanFolderName.phrase) without it."
+                    : "Prunr reads names, sizes and dates of your files. They stay on this Mac.",
                 icon: "lock.shield"
             ) {
-                VStack(spacing: 0) {
-                    onboardingNumberedStep(1, "Open System Settings")
-                    onboardingNumberedStep(2, "Allow Prunr in Full Disk Access")
+                if !isFullDiskAccessNotNeeded {
+                    VStack(spacing: 0) {
+                        onboardingNumberedStep(1, "Open System Settings")
+                        onboardingNumberedStep(2, "Allow Prunr in Full Disk Access")
+                    }
+                    .padding(.top, 10)
+
+                    Text("You can skip this. Prunr then misses what grows in some folders.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 8)
                 }
-                .padding(.top, 10)
             }
 
         case .scan:
@@ -787,7 +793,9 @@ struct MenuBarView: View {
                 onboardingHairline
 
                 onboardingSummaryRow(icon: "lock.shield", label: "Full Disk Access") {
-                    if onboardingPermissionSatisfied || isOnboardingPreview {
+                    if isFullDiskAccessNotNeeded {
+                        Text("Not needed")
+                    } else if onboardingPermissionSatisfied || isOnboardingPreview {
                         HStack(spacing: 5) {
                             Image(systemName: "checkmark")
                                 .font(.system(size: 9, weight: .bold))
@@ -849,6 +857,7 @@ struct MenuBarView: View {
 
                     onboardingButton("Open System Settings", style: .primary) {
                         guard !isOnboardingPreview else { return }
+                        UserDefaults.standard.set(true, forKey: FirstLaunchPanel.reopenKey)
                         openScanAccessSettings()
                     }
                 }
@@ -906,6 +915,7 @@ struct MenuBarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .padding(.horizontal, -8)
     }
 
@@ -1038,14 +1048,7 @@ struct MenuBarView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.primary.opacity(0.05))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .cardBackground()
     }
 
     private enum OnboardingButtonStyle {
@@ -1063,7 +1066,7 @@ struct MenuBarView: View {
             Text(title)
                 .font(.system(size: 13, weight: style == .primary ? .semibold : .medium))
                 .lineLimit(1)
-                .foregroundStyle(style == .primary ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
+                .foregroundStyle(style == .primary ? AnyShapeStyle(accentLabelColor) : AnyShapeStyle(.primary))
                 .frame(maxWidth: .infinity)
                 .frame(height: 32)
                 .background(
@@ -1075,6 +1078,15 @@ struct MenuBarView: View {
         .buttonStyle(.plain)
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.5 : 1.0)
+    }
+
+    private var accentLabelColor: Color {
+        guard let accent = NSColor.controlAccentColor.usingColorSpace(.sRGB) else { return .white }
+        return AccentLabel.usesDarkText(
+            red: accent.redComponent,
+            green: accent.greenComponent,
+            blue: accent.blueComponent
+        ) ? .black : .white
     }
 
     private func goToOnboardingPage(_ page: OnboardingPage) {
@@ -1373,6 +1385,7 @@ struct MenuBarView: View {
 
             await MainActor.run {
                 hasRequiredScanAccess = report.isGranted
+                needsFullDiskAccess = report.needsFullDiskAccess
                 blockedScanAccessLocations = Array(Set(report.blockedLocations + manager.runtimeBlockedLocations)).sorted()
                 manager.isPermissionConfirmedForProtectedTraversal = report.isGranted
             }
@@ -1383,6 +1396,7 @@ struct MenuBarView: View {
     private func refreshScanAccessNow() async -> PermissionsService.ScanScopeAccessReport {
         let report = await permissionsService.evaluateScanScopeAccessAsync(scanRootURLs: accessCheckRoots)
         hasRequiredScanAccess = report.isGranted
+        needsFullDiskAccess = report.needsFullDiskAccess
         blockedScanAccessLocations = Array(Set(report.blockedLocations + manager.runtimeBlockedLocations)).sorted()
         manager.isPermissionConfirmedForProtectedTraversal = report.isGranted
         return report
@@ -1988,9 +2002,29 @@ struct MenuBarView: View {
         }
     }
 
-    private func applyOnboardingScanFolder(_ url: URL) {
+    private static func storedOnboardingFolder() -> URL? {
+        OnboardingFolderOption.chosenFolder(
+            storedPath: UserDefaults.standard.string(forKey: "onboardingChosenFolderPath"),
+            scanFolderPath: SettingsStore.shared.mainBasePath
+        )
+    }
+
+    /// Setup must highlight the folder it is going to scan. Its own choices are
+    /// stored before the scan folder changes, so they end at the guard.
+    private func followFolderChangedInSettings() {
+        let folder = selectedScanFolderURL.standardizedFileURL
+        guard onboardingChosenFolderPath?.standardizedFileURL.path != folder.path else { return }
+        customOnboardingFolderPath = folder
+        setOnboardingChosenFolder(folder)
+    }
+
+    private func setOnboardingChosenFolder(_ url: URL) {
         onboardingChosenFolderPath = url
         UserDefaults.standard.set(url.path, forKey: "onboardingChosenFolderPath")
+    }
+
+    private func applyOnboardingScanFolder(_ url: URL) {
+        setOnboardingChosenFolder(url)
         settingsStore.setMainBasePath(url)
         settingsStore.setPathEnabled(settingsStore.mainTrackedPath, enabled: true)
         manager.errorMessage = nil
@@ -2015,6 +2049,7 @@ struct MenuBarView: View {
             settingsStore.setLaunchesAtLogin(launchAtLoginChoice)
         }
         launchAtLoginChoice = nil
+        UserDefaults.standard.removeObject(forKey: FirstLaunchPanel.reopenKey)
 
         PermissionsService.askAboutFolders(inside: settingsStore.mainTrackedPath.url)
         Task {
@@ -2028,18 +2063,18 @@ struct MenuBarView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.blue)
+                        .foregroundStyle(Color.accentColor)
 
-                    Text("Cleaning up database")
-                        .font(.system(size: 13, weight: .semibold))
+                    Text("Tidying up")
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.primary)
                 }
 
                 ProgressView()
                     .progressViewStyle(.linear)
-                    .tint(.blue)
+                    .tint(Color.accentColor)
 
-                Text("Reclaiming database space...")
+                Text("This can take a moment.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             } else if manager.isAnalyzingChanges {
@@ -2048,23 +2083,23 @@ struct MenuBarView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.green)
 
-                    Text("Analyzing changes")
-                        .font(.system(size: 13, weight: .semibold))
+                    Text("Almost done")
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.primary)
                 }
 
                 ProgressView()
                     .progressViewStyle(.linear)
-                    .tint(.green)
+                    .tint(Color.accentColor)
 
-                Text("Comparing the latest snapshot and grouping growth.")
+                Text("Sorting the results.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Scanning files")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(.primary)
 
                         if let scanFileCountLabel {
@@ -2091,7 +2126,7 @@ struct MenuBarView: View {
                     }
                 }
                 .progressViewStyle(.linear)
-                .tint(.blue)
+                .tint(Color.accentColor)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Current path")
@@ -2101,7 +2136,7 @@ struct MenuBarView: View {
 
                     HStack(spacing: 8) {
                         Circle()
-                            .fill(Color.blue)
+                            .fill(Color.accentColor)
                             .frame(width: 6, height: 6)
 
                         Text(scanPathLabel)
@@ -2128,17 +2163,8 @@ struct MenuBarView: View {
                 .accessibilityHint("Cancel the current scan operation")
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 22)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color.primary.opacity(0.045))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.08), radius: 16, x: 0, y: 10)
+        .padding(16)
+        .cardBackground()
     }
 
     // MARK: - Helper Methods

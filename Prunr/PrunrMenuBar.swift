@@ -91,12 +91,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for _ in 0..<10 {
             guard FirstLaunchPanel.shouldOpen(
                 noBaseline: menuBarManager.noBaseline,
-                openedBefore: defaults.bool(forKey: FirstLaunchPanel.openedKey)
+                openedBefore: defaults.bool(forKey: FirstLaunchPanel.openedKey),
+                leftForSystemSettings: defaults.bool(forKey: FirstLaunchPanel.reopenKey)
             ) else { return }
 
             menuBarManager.showPopover()
             if menuBarManager.isPopoverShown {
                 defaults.set(true, forKey: FirstLaunchPanel.openedKey)
+                defaults.removeObject(forKey: FirstLaunchPanel.reopenKey)
                 return
             }
             try? await Task.sleep(for: .milliseconds(500))

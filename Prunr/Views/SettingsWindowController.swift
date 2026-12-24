@@ -10,6 +10,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
 
     private var window: NSWindow?
     private let selection = SettingsSelectionModel()
+    private let feedback = FeedbackDraft()
     private var devModeObserver: NSObjectProtocol?
 
     private override init() {
@@ -37,7 +38,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
             selection.tab = .general
         }
 
-        let hosting = NSHostingController(rootView: SettingsView(selection: selection))
+        let hosting = NSHostingController(rootView: SettingsView(selection: selection, feedback: feedback))
         hosting.title = "Prunr Settings"
 
         let window = NSWindow(contentViewController: hosting)

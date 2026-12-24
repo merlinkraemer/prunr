@@ -31,13 +31,28 @@ enum OnboardingPage: Int, CaseIterable {
     }
 }
 
-/// Prunr has no window and no Dock icon, so the panel opens by itself once,
-/// for someone who has not scanned yet.
+/// Prunr has no window and no Dock icon, so the panel opens by itself for
+/// someone who has not scanned yet: once on the first launch, and once more
+/// after the restart macOS asks for when Full Disk Access is switched on.
 enum FirstLaunchPanel {
     static let openedKey = "didOpenPanelOnFirstLaunch"
+    /// Set when setup sends the user to System Settings.
+    static let reopenKey = "reopenSetupAfterAccessChange"
 
-    static func shouldOpen(noBaseline: Bool, openedBefore: Bool) -> Bool {
-        noBaseline && !openedBefore
+    static func shouldOpen(noBaseline: Bool, openedBefore: Bool, leftForSystemSettings: Bool) -> Bool {
+        noBaseline && (!openedBefore || leftForSystemSettings)
+    }
+}
+
+/// White on the accent colour is unreadable when the accent is yellow.
+enum AccentLabel {
+    static func usesDarkText(red: Double, green: Double, blue: Double) -> Bool {
+        func linear(_ value: Double) -> Double {
+            value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+        let whiteContrast = 1.05 / (luminance + 0.05)
+        return whiteContrast < 2
     }
 }
 
@@ -47,6 +62,12 @@ struct OnboardingFolderOption: Identifiable, Equatable {
     let badge: String?
     let subtitle: String
     let url: URL
+
+    /// The folder setup highlights: once one was chosen, the one that gets
+    /// scanned, also when Settings changed it since. Nil before the first choice.
+    static func chosenFolder(storedPath: String?, scanFolderPath: String) -> URL? {
+        storedPath == nil ? nil : URL(fileURLWithPath: scanFolderPath, isDirectory: true)
+    }
 
     static func options(home: URL, custom: URL?) -> [OnboardingFolderOption] {
         let desktop = home.appendingPathComponent("Desktop", isDirectory: true)
