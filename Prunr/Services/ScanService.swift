@@ -1,4 +1,5 @@
 import Foundation
+import os
 import OSLog
 
 /// Actor that orchestrates file scanning and stores results in the database
