@@ -4,9 +4,7 @@
 // Brevo note: disable "Authorized IPs" for serverless egress.
 // Setup: docs/brevo-welcome-email.md
 
-import { createHash } from "node:crypto";
-
-import { redisCommand } from "./feedback-store.js";
+import { digest, firstRefusal, senderAddress } from "./feedback-store.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_EMAIL_LENGTH = 254;
@@ -21,40 +19,11 @@ const RATE_GLOBAL_WINDOW_SECONDS = 24 * 60 * 60;
 const RATE_MAX_GLOBAL = 500;
 const RATE_STORE_TIMEOUT_MS = 1500;
 
-function requestIp(req) {
-  const forwarded = req.headers?.["x-forwarded-for"];
-  if (typeof forwarded !== "string") return "unknown";
-  const ip = forwarded.split(",", 1)[0].trim();
-  if (!/^[0-9a-f:.]{1,64}$/i.test(ip)) return "unknown";
-  // IPv6: one client usually holds a whole /64, so limit by that prefix.
-  if (ip.includes(":")) {
-    const [head, tail = ""] = ip.toLowerCase().split("::");
-    const left = head ? head.split(":") : [];
-    const right = tail ? tail.split(":") : [];
-    const groups = ip.includes("::") ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
-    return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
-  }
-  return ip;
-}
-
-function digest(value) {
-  return createHash("sha256").update(value).digest("hex").slice(0, 32);
-}
-
-async function hit(key, windowSeconds, max) {
-  // SET NX EX seeds the window with its TTL first; INCR keeps that TTL, so no key outlives its window.
-  await redisCommand("SET", key, 0, "EX", windowSeconds, "NX");
-  const count = Number(await redisCommand("INCR", key));
-  if (count <= max) return 0;
-  const ttl = Number(await redisCommand("TTL", key));
-  // The key can expire between SET and INCR, leaving INCR's fresh key without a TTL: repair it.
-  if (ttl < 0) await redisCommand("EXPIRE", key, windowSeconds);
-  return ttl > 0 ? ttl : windowSeconds;
-}
+// Together with the rate limit these stay under the 20 s after which the page gives up.
+const CONTACT_TIMEOUT_MS = 8_000;
+const EMAIL_TIMEOUT_MS = 5_000;
 
 // Returns 0 when allowed, otherwise the Retry-After seconds.
-// Checked in order, stopping at the first block: a blocked IP or email never
-// counts toward the global budget, so one client cannot exhaust it for everyone.
 async function checkSignupRateLimit(ip, email) {
   let timer;
   const timeout = new Promise((resolve) => {
@@ -72,16 +41,11 @@ async function checkSignupRateLimit(ip, email) {
 
 async function runSignupRateLimit(ip, email) {
   try {
-    const limits = [
+    return await firstRefusal([
       [`subscribe:rate:ip:${digest(ip)}`, RATE_WINDOW_SECONDS, RATE_MAX_PER_IP],
       [`subscribe:rate:email:${digest(email)}`, RATE_WINDOW_SECONDS, RATE_MAX_PER_EMAIL],
       ["subscribe:rate:global", RATE_GLOBAL_WINDOW_SECONDS, RATE_MAX_GLOBAL],
-    ];
-    for (const [key, windowSeconds, max] of limits) {
-      const wait = await hit(key, windowSeconds, max);
-      if (wait > 0) return wait;
-    }
-    return 0;
+    ]);
   } catch (err) {
     console.error("Subscribe rate limit unavailable, allowing request:", err.message);
     return 0;
@@ -120,29 +84,43 @@ function brevoHeaders(apiKey) {
   };
 }
 
-async function addContact(apiKey, listId, email) {
-  const r = await fetch("https://api.brevo.com/v3/contacts", {
-    method: "POST",
+async function brevoContacts(apiKey, path, signal, body) {
+  const r = await fetch(`https://api.brevo.com/v3/contacts${path}`, {
+    method: body ? "POST" : "GET",
     headers: brevoHeaders(apiKey),
-    body: JSON.stringify({ email, listIds: [listId], updateEnabled: true }),
+    body: body && JSON.stringify(body),
+    signal,
   });
-
-  if (r.ok) return { ok: true, duplicate: false };
-
   let data = {};
   try { data = await r.json(); } catch (_) {}
+  return { ok: r.ok, status: r.status, data: data || {} };
+}
 
-  if (r.status === 400 && data.code === "duplicate_parameter") {
-    return { ok: true, duplicate: true };
-  }
-
-  if (r.status === 401 && data.code === "unauthorized") {
+function contactFailure({ status, data }) {
+  if (status === 401 && data.code === "unauthorized") {
     console.error("Brevo rejected request — disable Authorized IPs:", data.message);
   } else {
-    console.error("Brevo contact error", r.status, data);
+    console.error("Brevo contact error", status, data);
   }
+  return { ok: false };
+}
 
-  return { ok: false, status: r.status, data };
+async function addContact(apiKey, listId, email) {
+  const signal = AbortSignal.timeout(CONTACT_TIMEOUT_MS);
+  // Without updateEnabled Brevo names a known address instead of answering like a new one.
+  const created = await brevoContacts(apiKey, "", signal, { email, listIds: [listId], updateEnabled: false });
+  if (created.ok) return { ok: true, duplicate: false };
+  if (created.status !== 400 || created.data.code !== "duplicate_parameter") return contactFailure(created);
+
+  // Known to Brevo does not mean on this list: the account can hold other lists.
+  const known = await brevoContacts(apiKey, `/${encodeURIComponent(email)}?identifierType=email_id`, signal);
+  if (!known.ok) return contactFailure(known);
+  // Anyone can type in any address, so a sign-up never puts back someone who unsubscribed.
+  const { listIds, listUnsubscribed } = known.data;
+  if (listIds?.includes(listId) || listUnsubscribed?.includes(listId)) return { ok: true, duplicate: true };
+
+  const added = await brevoContacts(apiKey, `/lists/${listId}/contacts/add`, signal, { emails: [email] });
+  return added.ok ? { ok: true, duplicate: false } : contactFailure(added);
 }
 
 function senderConfig() {
@@ -156,6 +134,7 @@ async function sendBrevoEmail(apiKey, payload) {
     method: "POST",
     headers: brevoHeaders(apiKey),
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS),
   });
   if (r.ok) return;
   let data = {};
@@ -164,17 +143,18 @@ async function sendBrevoEmail(apiKey, payload) {
   throw new Error("email send failed");
 }
 
+// Resolves to what the owner mail says about it.
 async function sendWelcomeEmail(apiKey, email) {
   const templateId = Number(process.env.BREVO_WELCOME_TEMPLATE_ID || 0);
   if (!templateId) {
     console.info("Welcome email skipped — BREVO_WELCOME_TEMPLATE_ID not set");
-    return;
+    return "off (no template set)";
   }
 
   const sender = senderConfig();
   if (!sender) {
     console.error("BREVO_SENDER_EMAIL is not set — cannot send welcome email");
-    return;
+    return "FAILED (no sender set)";
   }
 
   const downloadUrl = process.env.DOWNLOAD_PAGE_URL || DEFAULT_DOWNLOAD_URL;
@@ -184,9 +164,10 @@ async function sendWelcomeEmail(apiKey, email) {
     templateId,
     params: { DOWNLOAD_URL: downloadUrl },
   });
+  return "sent";
 }
 
-async function sendOwnerNotification(apiKey, signupEmail) {
+async function sendOwnerNotification(apiKey, signupEmail, welcome) {
   const notifyEmail = process.env.NOTIFY_EMAIL || DEFAULT_NOTIFY_EMAIL;
   const sender = senderConfig();
   if (!sender) {
@@ -199,8 +180,8 @@ async function sendOwnerNotification(apiKey, signupEmail) {
     sender,
     to: [{ email: notifyEmail }],
     subject: `Prunr alpha signup: ${signupEmail}`,
-    textContent: `New alpha signup\n\nEmail: ${signupEmail}\nTime: ${when}\n`,
-    htmlContent: `<p>New alpha signup</p><p><strong>Email:</strong> ${escapeHtml(signupEmail)}<br><strong>Time:</strong> ${when}</p>`,
+    textContent: `New alpha signup\n\nEmail: ${signupEmail}\nTime: ${when}\nWelcome mail: ${welcome}\n`,
+    htmlContent: `<p>New alpha signup</p><p><strong>Email:</strong> ${escapeHtml(signupEmail)}<br><strong>Time:</strong> ${when}<br><strong>Welcome mail:</strong> ${welcome}</p>`,
   });
 }
 
@@ -234,7 +215,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Please enter a valid email address." });
   }
 
-  const retryAfter = await checkSignupRateLimit(requestIp(req), email);
+  const retryAfter = await checkSignupRateLimit(senderAddress(req), email);
   if (retryAfter > 0) {
     res.setHeader("Retry-After", String(retryAfter));
     return res.status(429).json({ error: "Too many signup attempts. Please try again later." });
@@ -246,15 +227,17 @@ export default async function handler(req, res) {
       return res.status(502).json({ error: "Couldn’t reach the signup service. Please try again." });
     }
 
-    try {
-      await sendWelcomeEmail(apiKey, email);
-    } catch (err) {
-      console.error("Welcome email failed after contact add", err);
-    }
-
     if (!contact.duplicate) {
+      let welcome;
       try {
-        await sendOwnerNotification(apiKey, email);
+        welcome = await sendWelcomeEmail(apiKey, email);
+      } catch (err) {
+        console.error("Welcome email failed after contact add", err);
+        welcome = "FAILED (see the Vercel log)";
+      }
+
+      try {
+        await sendOwnerNotification(apiKey, email, welcome);
       } catch (err) {
         console.error("Owner notification failed after contact add", err);
       }

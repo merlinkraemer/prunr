@@ -139,3 +139,4 @@ s2-primitives-result.md
 social-media/
 __pycache__/
 !.claude/policy.json
+.wrangler/

@@ -51,7 +51,7 @@ async function call(handler, req) {
 }
 
 const validFeedback = { token: "prunr-alpha-feedback-v1", message: "hi", appVersion: "1", macOSVersion: "15", installId: UUID };
-const feedbackEnv = { KV_REST_API_URL: "https://kv.test", KV_REST_API_TOKEN: "t", BREVO_API_KEY: "k", BREVO_SENDER_EMAIL: "s@x.test" };
+const feedbackEnv = { FEEDBACK_SHARED_TOKEN: validFeedback.token, KV_REST_API_URL: "https://kv.test", KV_REST_API_TOKEN: "t", BREVO_API_KEY: "k", BREVO_SENDER_EMAIL: "s@x.test" };
 
 test("every handler rejects unsupported methods with 405 and an Allow header", async () => {
   setEnv({ FEEDBACK_AGENT_TOKEN: "a", DOWNLOAD_STATS_TOKEN: "s" });
@@ -72,8 +72,10 @@ test("handlers fail closed when environment is missing", async () => {
   assert.equal((await call(agentListHandler, { method: "GET" })).statusCode, 503);
   assert.equal((await call(agentDetailHandler, { method: "GET", query: { id: UUID } })).statusCode, 503);
   assert.equal((await call(subscribeHandler, { method: "POST", body: { email: "a@b.co" } })).statusCode, 500);
-  assert.equal((await call(feedbackHandler, { method: "POST", body: validFeedback })).statusCode, 500);
+  assert.equal((await call(feedbackHandler, { method: "POST", body: validFeedback })).statusCode, 503);
   assert.equal((await call(downloadHandler, { method: "GET" })).statusCode, 302);
+  setEnv({ FEEDBACK_SHARED_TOKEN: validFeedback.token });
+  assert.equal((await call(feedbackHandler, { method: "POST", body: validFeedback })).statusCode, 500);
 });
 
 test("an empty bearer token never authenticates", async () => {

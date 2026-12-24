@@ -312,7 +312,7 @@ final class MainViewModel {
     /// Creates folders and files with changing sizes to demonstrate delta tracking
     /// Each call modifies file sizes to create visible deltas when scanning
     func generateTestData() async {
-        let testPath = "/Users/merlinkramer/dev/projects/prunr/test_data"
+        let testPath = NSHomeDirectory() + "/dev/projects/prunr/test_data"
 
         do {
             // Create test folder if it doesn't exist

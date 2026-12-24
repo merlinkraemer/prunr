@@ -1,3 +1,4 @@
+import { safeEqual } from "./secure-compare.js";
 import { downloadStats } from "./download-store.js";
 
 const DEFAULT_DAYS = 30;
@@ -16,7 +17,7 @@ function requireStatsAuth(req, res) {
     res.status(503).json({ error: "Download stats API is not configured." });
     return false;
   }
-  if (!tokens.some((token) => req.headers.authorization === `Bearer ${token}`)) {
+  if (!tokens.some((token) => safeEqual(req.headers.authorization, `Bearer ${token}`))) {
     res.setHeader("WWW-Authenticate", "Bearer");
     res.status(401).json({ error: "Unauthorized." });
     return false;

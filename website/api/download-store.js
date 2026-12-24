@@ -4,6 +4,8 @@ const DAYS_KEY = "download:days";
 const EVENTS_KEY = "download:events";
 const TOTAL_KEY = "download:total";
 const MAX_EVENTS = 10_000;
+// The visitor waits for the count, so a slow store costs the count, not the download.
+const COUNT_TIMEOUT_MS = 1_500;
 
 function dayKey(day) {
   return `download:day:${day}`;
@@ -21,7 +23,7 @@ export async function recordDownload(event) {
     ["ZADD", DAYS_KEY, Date.parse(`${day}T00:00:00Z`), day],
     ["LPUSH", EVENTS_KEY, JSON.stringify(event)],
     ["LTRIM", EVENTS_KEY, 0, MAX_EVENTS - 1],
-  ]);
+  ], COUNT_TIMEOUT_MS);
 }
 
 // Own data property even for names like "__proto__", which a plain assignment

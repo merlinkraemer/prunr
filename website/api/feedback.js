@@ -3,11 +3,12 @@
 // browser-origin policy. A shared token only deters casual unsolicited traffic;
 // it is not a substitute for user authentication.
 
-import { checkSubmissionRateLimit, createFeedback, updateNotificationStatus } from "./feedback-store.js";
+import { safeEqual } from "./secure-compare.js";
+import { checkSubmissionRateLimit, createFeedback, senderAddress, updateNotificationStatus } from "./feedback-store.js";
 
 const DEFAULT_NOTIFY_EMAIL = "merlinkraemer@gmail.com";
-const DEFAULT_SHARED_TOKEN = "prunr-alpha-feedback-v1";
 
+const EMAIL_TIMEOUT_MS = 8_000;
 const MAX_BODY_BYTES = 350 * 1024;
 const MAX_DIAGNOSTICS_BYTES = 200 * 1024;
 const MAX_MESSAGE_LENGTH = 10_000;
@@ -37,13 +38,6 @@ function senderConfig() {
   const senderEmail = process.env.BREVO_SENDER_EMAIL;
   if (!senderEmail) return null;
   return { name: process.env.BREVO_SENDER_NAME || "Merlin", email: senderEmail };
-}
-
-function requestIp(req) {
-  const forwarded = req.headers?.["x-forwarded-for"];
-  if (typeof forwarded !== "string") return "unknown";
-  const ip = forwarded.split(",", 1)[0].trim();
-  return /^[0-9a-f:.]{1,64}$/i.test(ip) ? ip : "unknown";
 }
 
 function bodyByteLength(body) {
@@ -143,6 +137,7 @@ async function sendBrevoEmail(apiKey, payload) {
     method: "POST",
     headers: brevoHeaders(apiKey),
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS),
   });
 
   if (response.ok) return;
@@ -169,8 +164,12 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Feedback must be a JSON object." });
   }
 
-  const expectedToken = process.env.FEEDBACK_SHARED_TOKEN || DEFAULT_SHARED_TOKEN;
-  if (body.token !== expectedToken) {
+  const expectedToken = process.env.FEEDBACK_SHARED_TOKEN;
+  if (!expectedToken) {
+    console.error("Feedback endpoint is missing FEEDBACK_SHARED_TOKEN");
+    return res.status(503).json({ error: "Server is not configured." });
+  }
+  if (!safeEqual(body.token, expectedToken)) {
     return res.status(401).json({ error: "Unauthorized." });
   }
 
@@ -203,7 +202,9 @@ export default async function handler(req, res) {
 
   let accepted;
   try {
-    if (!await checkSubmissionRateLimit(installId, requestIp(req))) {
+    const retryAfter = await checkSubmissionRateLimit(installId, senderAddress(req));
+    if (retryAfter > 0) {
+      res.setHeader("Retry-After", String(retryAfter));
       return res.status(429).json({ error: "Too many feedback submissions. Please try again later." });
     }
     accepted = {

@@ -25,6 +25,7 @@ let githubResponse = () => ({
   }),
 });
 let storageShouldFail = false;
+let storageHangs = false;
 
 function runRedis(command, args) {
   if (command === "INCR") {
@@ -62,6 +63,8 @@ global.fetch = async (url, options = {}) => {
     githubCalls += 1;
     return githubResponse();
   }
+  // Never answers, only gives up when the caller does.
+  if (storageHangs) return new Promise((_, reject) => options.signal?.addEventListener("abort", () => reject(options.signal.reason)));
   if (storageShouldFail) return { ok: false, status: 503, json: async () => ({}) };
   if (url === "https://kv.example.test/multi-exec") {
     const commands = JSON.parse(options.body);
@@ -144,6 +147,24 @@ test("download still redirects when storage or GitHub fails", async () => {
     storageShouldFail = false;
     githubResponse = original;
     resetReleaseCache();
+  }
+});
+
+test("a hanging store does not hold up the download", async () => {
+  storageHangs = true;
+  const originalError = console.error;
+  console.error = () => {};
+  let timer;
+  try {
+    const res = response();
+    const tooSlow = new Promise((resolve) => { timer = setTimeout(resolve, 4_000); });
+    await Promise.race([downloadHandler(downloadRequest(), res), tooSlow]);
+    assert.equal(res.statusCode, 302);
+    assert.equal(res.headers.Location, DMG_URL);
+  } finally {
+    clearTimeout(timer);
+    storageHangs = false;
+    console.error = originalError;
   }
 });
 

@@ -46,7 +46,13 @@ Sender must be a [verified sender](https://app.brevo.com/senders) in Brevo.
 | `DOWNLOAD_PAGE_URL` | `https://merlinkraemer.github.io/prunr/download.html` | optional (default above) |
 | `NOTIFY_EMAIL` | `merlinkraemer@gmail.com` | optional (default above) |
 
-Owner notifications go to `NOTIFY_EMAIL` on each **new** signup (not re-submits).
+Owner notifications go to `NOTIFY_EMAIL` on each **new** signup (not re-submits)
+and say whether the welcome mail was sent, failed or is off.
+
+An address that is already on the list gets 409 with `{"ok":true,"duplicate":true}`
+and no mail at all, so the welcome mail cannot be requested again by signing up
+again. A contact that so far is only on another Brevo list is added and counts as
+new. Someone who unsubscribed from the list is not put back.
 
 Add via CLI:
 
@@ -74,7 +80,8 @@ curl -X POST https://prunr-web.vercel.app/api/subscribe \
   -d '{"email":"you@example.com"}'
 ```
 
-Expect `{"ok":true}` and the welcome email in your inbox.
+Expect `{"ok":true,"duplicate":false}` and the welcome email in your inbox. Run it
+again: 409, `"duplicate":true` and no second mail to anyone.
 
 ## 5. Landing page copy
 
