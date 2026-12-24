@@ -1731,6 +1731,10 @@ struct MenuBarView: View {
                     .padding(.leading, 5)
                     .frame(height: 26)
                     .accessibilityElement(children: .combine)
+
+                    if case .scanning = status, manager.isAutoScanning || manager.isReconciling {
+                        footerStopButton
+                    }
                 } else {
                     refreshButton
                 }
@@ -1765,6 +1769,21 @@ struct MenuBarView: View {
         .frame(height: SoftBottomEdge.footerHeight)
     }
 
+    private var footerStopButton: some View {
+        HStack(spacing: 4) {
+            Text("\u{00B7}")
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+            Button("Stop") {
+                Task { await manager.stopScan() }
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.primary)
+            .accessibilityLabel("Stop scan")
+        }
+        .font(.system(size: 11))
+    }
+
     private var refreshButton: some View {
         Button {
             Task { await refreshNow() }
@@ -1782,7 +1801,7 @@ struct MenuBarView: View {
         .buttonStyle(.plain)
         .disabled(manager.isLoading || manager.isAutoScanning || isRefreshing)
         .accessibilityLabel("Refresh recent changes")
-        .accessibilityHint("Run a lightweight refresh without a full scan")
+        .accessibilityHint("Check for changes, with a full scan if one is needed")
         .onHover { hovering in
             withAnimation(.easeInOut(duration: 0.15)) {
                 refreshHover = hovering

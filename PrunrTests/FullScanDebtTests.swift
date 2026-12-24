@@ -1,3 +1,4 @@
+import CoreServices
 import XCTest
 import GRDB
 @testable import Prunr
@@ -11,6 +12,7 @@ final class FullScanDebtTests: PrunrTestCase {
 
     override func tearDown() async throws {
         MenuBarManager.listCompleteThrough = nil
+        MenuBarManager.lastFullScanDuration = nil
         try await super.tearDown()
     }
 
@@ -158,16 +160,268 @@ final class FullScanDebtTests: PrunrTestCase {
         }
     }
 
-    func testAnOwedScanWaitsForThePeriodicInterval() async throws {
+    // MARK: - When an owed scan starts by itself
+
+    func testAnOwedScanComesWithinAnHourOnASmallHomeAndLaterOnAHugeOne() async throws {
+        // (last scan took, expected pause)
+        let cases: [(TimeInterval, TimeInterval)] = [
+            (20, hour),
+            (6 * 60, 12_000),
+            (2 * hour, 24 * hour)
+        ]
+        for (duration, pause) in cases {
+            try await withScannedRoot { _, manager in
+                manager.isPermissionConfirmedForProtectedTraversal = true
+                MenuBarManager.lastFullScanDuration = duration
+                manager.recordFileWatcherChangeBatch(Self.burst())
+
+                let delay = try XCTUnwrap(manager.lastScheduledRecentChangeRefreshDelay)
+                XCTAssertEqual(delay, pause, accuracy: 60, "a scan of \(Int(duration)) s")
+                XCTAssertTrue(manager.isWithinFullRescanCooldown(at: Date().addingTimeInterval(pause - 60)))
+                XCTAssertFalse(manager.isWithinFullRescanCooldown(at: Date().addingTimeInterval(pause + 60)))
+            }
+        }
+        XCTAssertEqual(MenuBarManager.owedScanPause(afterScanLasting: nil), 20_000, accuracy: 1)
+    }
+
+    func testWithoutFullAccessAnOwedScanWaitsForThePeriodicInterval() async throws {
+        try await withScannedRoot { _, manager in
+            manager.recordFileWatcherChangeBatch(Self.burst())
+            XCTAssertGreaterThan(try XCTUnwrap(manager.lastScheduledRecentChangeRefreshDelay), 23 * self.hour)
+        }
+    }
+
+    func testAScanRecordsHowLongItTook() async throws {
+        MenuBarManager.lastFullScanDuration = 5_000
+        try await withScannedRoot { root, manager in
+            XCTAssertLessThan(try XCTUnwrap(MenuBarManager.lastFullScanDuration), 60)
+
+            MenuBarManager.lastFullScanDuration = 5_000
+            let missing = TrackedPath(url: Self.away(root), displayName: "Missing")
+            _ = await manager.loadInventory(isAutomatic: true, trackedPathsOverride: [missing])
+            XCTAssertEqual(MenuBarManager.lastFullScanDuration, 5_000, "a scan that failed at once says nothing about the cost")
+        }
+    }
+
+    /// The loop of docs/cpu-leak-analysis-2026-06-15.md: a signal during and
+    /// after every scan must not lead to the next scan.
+    func testConstantBurstsCauseNoScanLoop() async throws {
+        try await withScannedRoot { _, manager in
+            manager.isPermissionConfirmedForProtectedTraversal = true
+            let before = try await self.snapshotCount()
+            for _ in 0..<50 {
+                manager.recordFileWatcherChangeBatch(Self.burst())
+                await manager.performOwedFullScan()
+            }
+            let after = try await self.snapshotCount()
+            XCTAssertEqual(after, before)
+            XCTAssertTrue(manager.needsAuthoritativeReconciliation)
+            XCTAssertGreaterThan(try XCTUnwrap(manager.lastScheduledRecentChangeRefreshDelay), 0.9 * self.hour)
+        }
+    }
+
+    // MARK: - Refresh pays what is owed
+
+    func testRefreshStartsTheOwedScanAtOnce() async throws {
+        try await withScannedRoot { root, _ in
+            try await self.setSnapshotAge(6 * 60)
+            let manager = MenuBarManager()
+            await manager.checkBaseline()
+            let sizeBefore = try await self.trackedBytes()
+            try Data(repeating: 0x47, count: 4_000_000).write(to: root.appendingPathComponent("unzipped.bin"))
+            manager.recordFileWatcherChangeBatch(Self.burst())
+            XCTAssertGreaterThan(try XCTUnwrap(manager.lastScheduledRecentChangeRefreshDelay), 23 * self.hour)
+
+            await manager.checkGrowth()
+
+            let scanned = try await self.waitUntil(seconds: 20) { manager.fullScanDebt == nil && !manager.isLoading }
+            XCTAssertTrue(scanned)
+            let growth = try await self.trackedBytes() - sizeBefore
+            XCTAssertGreaterThanOrEqual(growth, 4_000_000)
+        }
+    }
+
+    func testRefreshDoesNotScanWithoutDebtOrRightAfterAScan() async throws {
         try await withScannedRoot { _, manager in
             let before = try await self.snapshotCount()
             manager.recordFileWatcherChangeBatch(Self.burst())
-            await manager.performOwedFullScan()
+            for _ in 0..<3 { await manager.checkGrowth() }
+            try await Task.sleep(for: .seconds(2))
+            let afterOwed = try await self.snapshotCount()
+            XCTAssertEqual(afterOwed, before, "the last scan ended seconds ago")
+            XCTAssertTrue(manager.needsAuthoritativeReconciliation)
 
-            let after = try await self.snapshotCount()
-            XCTAssertEqual(after, before)
-            XCTAssertGreaterThan(try XCTUnwrap(manager.lastScheduledRecentChangeRefreshDelay), 23 * self.hour)
+            try await self.setSnapshotAge(2 * self.hour)
+            let idle = MenuBarManager()
+            await idle.checkBaseline()
+            await idle.checkGrowth()
+            try await Task.sleep(for: .seconds(2))
+            let afterIdle = try await self.snapshotCount()
+            XCTAssertEqual(afterIdle, before, "nothing was owed")
         }
+    }
+
+    func testRefreshScansDuringTheFailureBackoffOncePerClick() async throws {
+        try await withScannedRoot(scanned: false) { root, manager in
+            manager.noBaseline = false
+            let missing = TrackedPath(url: Self.away(root), displayName: "Missing")
+            _ = await manager.loadInventory(isAutomatic: true, trackedPathsOverride: [missing])
+            XCTAssertEqual(manager.consecutiveFailedFullScans, 1)
+            manager.recordFileWatcherChangeBatch(Self.burst())
+            XCTAssertTrue(manager.isWithinFullRescanCooldown())
+
+            await manager.checkGrowth()
+
+            let scanned = try await self.waitUntil(seconds: 20) { manager.fullScanDebt == nil && !manager.isLoading }
+            XCTAssertTrue(scanned)
+            XCTAssertEqual(manager.consecutiveFailedFullScans, 0)
+        }
+    }
+
+    // MARK: - Changed folders are read instead of everything
+
+    func testANewFolderIsReadWithoutAFullScan() async throws {
+        try await withScannedRoot { root, manager in
+            let sizeBefore = try await self.trackedBytes()
+            let snapshots = try await self.snapshotCount()
+            let folder = root.appendingPathComponent("node_modules", isDirectory: true)
+            for index in 0..<30 {
+                let package = folder.appendingPathComponent("package-\(index)/lib", isDirectory: true)
+                try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+                for file in 0..<20 {
+                    try Data(repeating: 0x50, count: 8_192).write(to: package.appendingPathComponent("\(file).js"))
+                }
+            }
+            manager.recordFileWatcherChangeBatch(Self.burst(folders: [folder]))
+            XCTAssertNil(manager.fullScanDebt)
+            XCTAssertEqual(try XCTUnwrap(manager.folderReadDelay), 10, accuracy: 1, "the install may still run")
+
+            let read = try await self.waitUntil(seconds: 40) { manager.changedFolders.isEmpty && !manager.isProcessingRecentChanges }
+            XCTAssertTrue(read)
+
+            let growth = try await self.trackedBytes() - sizeBefore
+            XCTAssertGreaterThanOrEqual(growth, 600 * 8_192)
+            XCTAssertFalse(manager.hasPendingRecentChanges)
+            let snapshotsAfter = try await self.snapshotCount()
+            XCTAssertEqual(snapshotsAfter, snapshots)
+
+            try FileManager.default.removeItem(at: folder)
+            manager.recordFileWatcherChangeBatch(Self.burst(folders: [folder]))
+            await manager.checkGrowth()
+            let sizeAfterRemoval = try await self.trackedBytes()
+            XCTAssertEqual(sizeAfterRemoval, sizeBefore)
+        }
+    }
+
+    func testAFolderThatKeepsChangingIsReadRarely() async throws {
+        try await withScannedRoot { root, manager in
+            let folder = root.appendingPathComponent("build", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for file in 0..<500 { try Data(repeating: 0x51, count: 4_096).write(to: folder.appendingPathComponent("\(file).o")) }
+            manager.recordFileWatcherChangeBatch(Self.burst(folders: [folder]))
+            let started = Date()
+            await manager.performRecentChangeRefresh(includingFolders: true)
+            let took = Date().timeIntervalSince(started)
+            XCTAssertTrue(manager.changedFolders.isEmpty)
+
+            manager.recordFileWatcherChangeBatch(Self.burst(folders: [folder]))
+
+            let delay = try XCTUnwrap(manager.folderReadDelay)
+            XCTAssertGreaterThanOrEqual(delay, 10)
+            XCTAssertLessThanOrEqual(delay, max(10, took / 0.03) + 1)
+            XCTAssertLessThan(try XCTUnwrap(manager.updatedAt), Date().addingTimeInterval(0.001))
+            XCTAssertLessThanOrEqual(try XCTUnwrap(manager.updatedAt), try XCTUnwrap(manager.changedFolders.values.min()))
+        }
+    }
+
+    func testAFullScanTakesOverChangedFoldersAndGivesThemBackWhenItFails() async throws {
+        try await withScannedRoot { root, manager in
+            let folder = root.appendingPathComponent("new", isDirectory: true)
+            manager.recordFileWatcherChangeBatch(Self.burst(folders: [folder]))
+            let missing = TrackedPath(url: Self.away(root), displayName: "Missing")
+            _ = await manager.loadInventory(isAutomatic: true, trackedPathsOverride: [missing])
+            XCTAssertEqual(manager.changedFolders.count, 1)
+
+            let succeeded = await manager.loadInventory(isAutomatic: true)
+            XCTAssertTrue(succeeded)
+            XCTAssertTrue(manager.changedFolders.isEmpty)
+        }
+    }
+
+    // MARK: - Which folders cover a burst
+
+    func testABurstInsideANewFolderIsCoveredByThatFolder() throws {
+        var recent = FSEventsWatcher.RecentFolders(watchedRoots: ["/Users/me"])
+        let created = Self.flags(kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemIsDir)
+        let file = Self.flags(kFSEventStreamEventFlagItemCreated)
+        recent.note(paths: ["/Users/me/app/node_modules"], flags: [created])
+
+        // A later batch no longer names the folder itself.
+        let inside = (0..<2_000).map { "/Users/me/app/node_modules/pkg-\($0 % 300)/f\($0).js" }
+        let paths = inside + ["/Users/me/.zsh_history"]
+        let flags = Array(repeating: file, count: paths.count)
+        recent.note(paths: paths, flags: flags)
+        let batch = try XCTUnwrap(FSEventsWatcher.classifyEvents(paths: paths, flags: flags, folders: recent))
+
+        XCTAssertEqual(batch.changedFolders, ["/Users/me/app/node_modules"])
+        XCTAssertEqual(batch.changedPaths.map(\.path), ["/Users/me/.zsh_history"])
+        XCTAssertFalse(batch.requiresFullRescan)
+    }
+
+    func testManyNewPackagesAreCoveredByTheFolderAroundThem() throws {
+        var recent = FSEventsWatcher.RecentFolders(watchedRoots: ["/Users/me"])
+        let created = Self.flags(kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemIsDir)
+        let paths = (0..<300).map { "/Users/me/app/node_modules/pkg-\($0)" }
+        let flags = Array(repeating: created, count: paths.count)
+        recent.note(paths: paths, flags: flags)
+        let batch = try XCTUnwrap(FSEventsWatcher.classifyEvents(paths: paths, flags: flags, folders: recent))
+        XCTAssertEqual(batch.changedFolders, ["/Users/me/app/node_modules"])
+        XCTAssertTrue(batch.changedPaths.isEmpty)
+    }
+
+    func testABurstNoFolderCoversStillOwesAFullScan() throws {
+        let created = Self.flags(kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemIsDir)
+        let dropped = Self.flags(kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagUserDropped)
+        let file = Self.flags(kFSEventStreamEventFlagItemCreated)
+
+        // New folders directly in the watched root: the folder around them is the root.
+        var recent = FSEventsWatcher.RecentFolders(watchedRoots: ["/Users/me"])
+        let topLevel = (0..<300).map { "/Users/me/dir-\($0)" }
+        let topLevelFlags = Array(repeating: created, count: 300)
+        recent.note(paths: topLevel + ["/Users/me"], flags: topLevelFlags + [created])
+        var batch = try XCTUnwrap(FSEventsWatcher.classifyEvents(paths: topLevel, flags: topLevelFlags, folders: recent))
+        XCTAssertTrue(batch.changedFolders.isEmpty)
+        XCTAssertEqual(batch.dirtyReason, "directory-heavy")
+
+        // Too much outside the new folder.
+        recent.note(paths: ["/Users/me/new/a"], flags: [created])
+        let outside = ["/Users/me/new/a/x"] + (0..<1_500).map { "/Users/me/Pictures/\($0).jpg" }
+        batch = try XCTUnwrap(FSEventsWatcher.classifyEvents(
+            paths: outside,
+            flags: Array(repeating: file, count: outside.count),
+            folders: recent
+        ))
+        XCTAssertTrue(batch.changedFolders.isEmpty)
+        XCTAssertEqual(batch.dirtyReason, "path-cap-exceeded")
+
+        // macOS lost events: no folder is known to hold them all.
+        batch = try XCTUnwrap(FSEventsWatcher.classifyEvents(paths: ["/Users/me/new/a"], flags: [dropped], folders: recent))
+        XCTAssertTrue(batch.changedFolders.isEmpty)
+        XCTAssertTrue(batch.requiresFullRescan)
+    }
+
+    func testRecentFoldersAreForgottenAndLimited() {
+        var recent = FSEventsWatcher.RecentFolders(watchedRoots: ["/Users/me"])
+        let created = Self.flags(kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemIsDir)
+        let now = Date()
+        for index in 0..<100 {
+            recent.note(paths: ["/Users/me/p\(index)/new"], flags: [created], at: now.addingTimeInterval(Double(index)))
+        }
+        XCTAssertNil(recent.folder(covering: "/Users/me/p0/new/file"))
+        XCTAssertEqual(recent.folder(covering: "/Users/me/p99/new/a/file"), "/Users/me/p99/new")
+        XCTAssertNil(recent.folder(covering: "/Users/me/p99/newer/file"))
+        recent.note(paths: [], flags: [], at: now.addingTimeInterval(20 * 60))
+        XCTAssertNil(recent.folder(covering: "/Users/me/p99/new/file"))
     }
 
     // MARK: - The timer survives being cancelled (#71, #23)
@@ -263,7 +517,7 @@ final class FullScanDebtTests: PrunrTestCase {
 
             XCTAssertNil(manager.fullScanProblem)
             XCTAssertEqual(manager.fullScanDebt?.watcherWasBlind, true)
-            XCTAssertLessThanOrEqual(try XCTUnwrap(manager.lastScheduledRecentChangeRefreshDelay), self.hour / 2)
+            XCTAssertLessThanOrEqual(try XCTUnwrap(manager.lastScheduledRecentChangeRefreshDelay), self.hour)
 
             await manager.retryFullScan()
             XCTAssertNil(manager.fullScanDebt)
@@ -338,8 +592,18 @@ final class FullScanDebtTests: PrunrTestCase {
 
     // MARK: - Helpers
 
-    private static func burst(reason: String = "directory-heavy") -> FSEventsWatcher.ChangeBatch {
-        .init(changedPaths: [], requiresFullRescan: false, dirtyReason: reason, rawEventCount: 300)
+    private static func burst(reason: String = "directory-heavy", folders: [URL] = []) -> FSEventsWatcher.ChangeBatch {
+        .init(
+            changedPaths: [],
+            requiresFullRescan: false,
+            dirtyReason: reason,
+            changedFolders: Set(folders.map(\.path)),
+            rawEventCount: 300
+        )
+    }
+
+    private static func flags(_ value: Int) -> FSEventStreamEventFlags {
+        FSEventStreamEventFlags(value)
     }
 
     private static func away(_ root: URL) -> URL {

@@ -13,6 +13,20 @@ actor RecentChangeService {
 
     private static let stagingBatchSize = 1000
 
+    private var hasUnreadChanges = false
+    private var isFolderReadCancelled = false
+
+    /// True once after a pass that could not read or store everything it was given.
+    func takeUnreadChanges() -> Bool {
+        defer { hasUnreadChanges = false }
+        return hasUnreadChanges
+    }
+
+    /// Stops the folder reads of the running pass. Their changes count as unread.
+    func cancelFolderReads() {
+        isFolderReadCancelled = true
+    }
+
     enum RefreshResult: Sendable {
         case noChanges
         case updated(deltas: [DatabaseManager.JournalDeltaKey: Int64])
@@ -55,10 +69,12 @@ actor RecentChangeService {
         _ changedPaths: Set<URL>,
         trackedPath: TrackedPath
     ) async -> RefreshResult {
+        isFolderReadCancelled = false
         do {
             let snapshots = try await db.fetchRecentSnapshots(trackedPathId: trackedPath.id, limit: 1)
             guard !snapshots.isEmpty else { return .noChanges }
         } catch {
+            hasUnreadChanges = true
             logger.error("Failed checking snapshot history: \(error.localizedDescription, privacy: .public)")
             return .noChanges
         }
@@ -102,6 +118,7 @@ actor RecentChangeService {
                 do {
                     counted = try await applyingHardLinkRule(to: [result], trackedPathId: trackedPath.id)[0]
                 } catch {
+                    hasUnreadChanges = true
                     logger.error("Failed reading link state for \(result.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
                     continue
                 }
@@ -110,6 +127,7 @@ actor RecentChangeService {
                 pointChanges.append(.removal(path))
             case .subtree(let root):
                 do {
+                    if isFolderReadCancelled { throw CancellationError() }
                     let deltas = try await applySubtreeRefresh(
                         for: root,
                         trackedPath: trackedPath,
@@ -120,6 +138,7 @@ actor RecentChangeService {
                         mergedDeltas[key, default: 0] += delta
                     }
                 } catch {
+                    hasUnreadChanges = true
                     logger.error("Failed refreshing target \(root.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 }
             }
@@ -136,11 +155,13 @@ actor RecentChangeService {
                 updatedAt: scanTimestamp
             )
             for failure in result.failures {
+                hasUnreadChanges = true
                 logger.error("Failed refreshing target \(failure.rootPath, privacy: .public): \(failure.message, privacy: .public)")
             }
             guard !result.deltas.isEmpty else { return .noChanges }
             return .updated(deltas: result.deltas)
         } catch {
+            hasUnreadChanges = true
             logger.error("Failed applying refresh batch: \(error.localizedDescription, privacy: .public)")
             return .noChanges
         }
@@ -183,6 +204,7 @@ actor RecentChangeService {
                         entries: try await applyingHardLinkRule(to: batch, trackedPathId: trackedPath.id)
                     )
                     batch.removeAll(keepingCapacity: true)
+                    if isFolderReadCancelled { throw CancellationError() }
                 }
             }
 
@@ -207,6 +229,15 @@ actor RecentChangeService {
             )
         } catch {
             try? await db.clearWorkingSetRefreshStaging(sessionId: stagingSessionId)
+            // Installers delete their work folders while they are being read.
+            if Self.pathState(at: root.path) == .gone {
+                return try await db.replaceWorkingSetSubtree(
+                    trackedPathId: trackedPath.id,
+                    rootPath: root.path,
+                    entries: [],
+                    updatedAt: updatedAt
+                )
+            }
             throw error
         }
     }

@@ -20,6 +20,80 @@ final class FSEventsWatcher {
 
     // MARK: - Types
 
+    /// Folders that lately appeared, moved or went away. An install or unzip
+    /// reports its new folder once and then thousands of files in it, so later
+    /// batches are recognised as part of the same folder.
+    struct RecentFolders: Sendable {
+        static let limit = 32
+        private static let lifetime: TimeInterval = 10 * 60
+        private static let cameOrWentFlags = FSEventStreamEventFlags(
+            kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemRemoved | kFSEventStreamEventFlagItemRenamed
+        )
+
+        private let watchedPrefixes: [String]
+        private var lastSeen: [String: Date] = [:]
+
+        init(watchedRoots: [String]) {
+            watchedPrefixes = watchedRoots.map { $0 == "/" ? "/" : $0 + "/" }
+        }
+
+        mutating func note(paths: [String], flags: [FSEventStreamEventFlags], at now: Date = Date()) {
+            lastSeen = lastSeen.filter { now.timeIntervalSince($0.value) < Self.lifetime }
+
+            let dirFlag = FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsDir)
+            var added = Set<String>()
+            for (path, flag) in zip(paths, flags)
+            where flag & dirFlag != 0 && flag & Self.cameOrWentFlags != 0 && !FSEventsNoiseFilter.shouldIgnore(path) {
+                if let known = folder(covering: path) {
+                    lastSeen[known] = now
+                } else {
+                    added.insert(path)
+                }
+            }
+            added = Self.topmost(added)
+            if added.count > Self.limit {
+                // Many packages in one existing folder: that folder is read instead.
+                added = Self.topmost(Set(added.map { ($0 as NSString).deletingLastPathComponent }))
+            }
+            // Never a watched root itself: reading that is the full scan.
+            added = added.filter { path in watchedPrefixes.contains { path.hasPrefix($0) } }
+            guard !added.isEmpty, added.count <= Self.limit else { return }
+
+            for path in added { lastSeen[path] = now }
+            let kept = Self.topmost(Set(lastSeen.keys))
+            lastSeen = lastSeen.filter { kept.contains($0.key) }
+            if lastSeen.count > Self.limit {
+                let newest = lastSeen.sorted { $0.value > $1.value }.prefix(Self.limit)
+                lastSeen = Dictionary(uniqueKeysWithValues: Array(newest))
+            }
+        }
+
+        func folder(covering path: String) -> String? {
+            guard !lastSeen.isEmpty else { return nil }
+            return Self.firstSelfOrAncestor(of: path) { lastSeen[$0] != nil }
+        }
+
+        static func folder(in folders: Set<String>, covering path: String) -> String? {
+            firstSelfOrAncestor(of: path) { folders.contains($0) }
+        }
+
+        static func topmost(_ paths: Set<String>) -> Set<String> {
+            paths.filter { path in
+                folder(in: paths, covering: (path as NSString).deletingLastPathComponent) == nil
+            }
+        }
+
+        private static func firstSelfOrAncestor(of path: String, where matches: (String) -> Bool) -> String? {
+            var current = path
+            while current.utf8.count > 1 {
+                if matches(current) { return current }
+                guard let slash = current.lastIndex(of: "/") else { return nil }
+                current = String(current[..<slash])
+            }
+            return nil
+        }
+    }
+
     struct ChangeBatch: Sendable {
         /// Capped set of external file paths. Empty when the batch was classified
         /// as `dirty` or fully filtered.
@@ -30,6 +104,9 @@ final class FSEventsWatcher {
         /// to enumerate path-by-path. The downstream consumer should mark the
         /// tracked root dirty for a delayed reconciliation instead.
         let dirtyReason: String?
+        /// Set for a dirty batch whose changes all lie in these folders or in
+        /// `changedPaths`. Reading them replaces the full rescan.
+        let changedFolders: Set<String>
         /// Raw event count delivered by FSEvents (pre-filter), for diagnostics.
         let rawEventCount: Int
 
@@ -37,11 +114,13 @@ final class FSEventsWatcher {
             changedPaths: Set<URL>,
             requiresFullRescan: Bool,
             dirtyReason: String? = nil,
+            changedFolders: Set<String> = [],
             rawEventCount: Int = 0
         ) {
             self.changedPaths = changedPaths
             self.requiresFullRescan = requiresFullRescan
             self.dirtyReason = dirtyReason
+            self.changedFolders = changedFolders
             self.rawEventCount = rawEventCount
         }
     }
@@ -52,6 +131,7 @@ final class FSEventsWatcher {
     nonisolated static func classifyEvents(
         paths eventPaths: [String],
         flags eventFlags: [FSEventStreamEventFlags],
+        folders: RecentFolders? = nil,
         rawEventCount: Int? = nil
     ) -> ChangeBatch? {
         var changedPaths = Set<URL>()
@@ -112,12 +192,45 @@ final class FSEventsWatcher {
             changedPaths.removeAll(keepingCapacity: false)
         }
 
+        if !requiresFullRescan, let dirtyReason, let folders,
+           let covered = coverage(of: eventPaths, by: folders) {
+            return ChangeBatch(
+                changedPaths: covered.paths,
+                requiresFullRescan: false,
+                dirtyReason: dirtyReason,
+                changedFolders: covered.folders,
+                rawEventCount: rawEventCount ?? eventPaths.count
+            )
+        }
+
         return ChangeBatch(
             changedPaths: changedPaths,
             requiresFullRescan: requiresFullRescan,
             dirtyReason: dirtyReason,
             rawEventCount: rawEventCount ?? eventPaths.count
         )
+    }
+
+    /// Splits a batch into the recent folders it touched and the few paths
+    /// outside them. Nil when too much lies outside.
+    private nonisolated static func coverage(
+        of eventPaths: [String],
+        by recent: RecentFolders
+    ) -> (folders: Set<String>, paths: Set<URL>)? {
+        var folders = Set<String>()
+        var paths = Set<URL>()
+        var lastPrefix: String?
+        for path in eventPaths where !FSEventsNoiseFilter.shouldIgnore(path) {
+            if let lastPrefix, path.hasPrefix(lastPrefix) { continue }
+            if let folder = recent.folder(covering: path) {
+                folders.insert(folder)
+                lastPrefix = folder + "/"
+                continue
+            }
+            paths.insert(URL(fileURLWithPath: path).standardizedFileURL)
+            guard paths.count <= fseventsMaxCollectedPaths else { return nil }
+        }
+        return folders.isEmpty ? nil : (folders, paths)
     }
 
     // MARK: - Properties
@@ -144,6 +257,8 @@ final class FSEventsWatcher {
     private var callbackInfoPointer: UnsafeMutableRawPointer?
 
     private nonisolated let eventQueue = DispatchQueue(label: "com.prunr.fsevents", qos: .utility)
+    /// Used only on `eventQueue`, which runs one callback at a time.
+    private nonisolated(unsafe) var recentFolders: RecentFolders
     // MARK: - Initialization
 
     /// Creates a new FSEvents watcher for the given paths.
@@ -153,6 +268,7 @@ final class FSEventsWatcher {
     ///   - coalescingInterval: Seconds to wait before invoking onChange (default: 1.0 for near-realtime)
     init(pathsToWatch: [URL], coalescingInterval: TimeInterval = 1.0) {
         self.pathsToWatch = pathsToWatch
+        recentFolders = RecentFolders(watchedRoots: pathsToWatch.map(\.path))
         self.coalescingInterval = coalescingInterval
     }
 
@@ -214,9 +330,11 @@ final class FSEventsWatcher {
                     pathFlags.append(eventFlags[i])
                 }
 
+                watcher.recentFolders.note(paths: pathStrings, flags: pathFlags)
                 guard let changeBatch = FSEventsWatcher.classifyEvents(
                     paths: pathStrings,
                     flags: pathFlags,
+                    folders: watcher.recentFolders,
                     rawEventCount: numEvents
                 ) else { return }
 
@@ -299,6 +417,7 @@ final class FSEventsWatcher {
             batch.changedPaths,
             requiresFullRescan: batch.requiresFullRescan,
             dirtyReason: batch.dirtyReason,
+            changedFolders: batch.changedFolders,
             rawEventCount: batch.rawEventCount
         )
     }
@@ -308,11 +427,12 @@ final class FSEventsWatcher {
         _ paths: Set<URL>,
         requiresFullRescan: Bool = false,
         dirtyReason: String? = nil,
+        changedFolders: Set<String> = [],
         rawEventCount: Int = 0
     ) {
         guard isRunning else { return }
         if let dirtyReason {
-            Logger.fsEvents.notice("FSEvents batch dirty: reason=\(dirtyReason, privacy: .public) raw=\(rawEventCount)")
+            Logger.fsEvents.notice("FSEvents batch dirty: reason=\(dirtyReason, privacy: .public) folders=\(changedFolders.count) raw=\(rawEventCount)")
         } else {
             Logger.fsEvents.debug("FSEvents batch: paths=\(paths.count) raw=\(rawEventCount) rescan=\(requiresFullRescan)")
         }
@@ -320,6 +440,7 @@ final class FSEventsWatcher {
             changedPaths: paths,
             requiresFullRescan: requiresFullRescan,
             dirtyReason: dirtyReason,
+            changedFolders: changedFolders,
             rawEventCount: rawEventCount
         ))
     }
