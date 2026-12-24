@@ -262,6 +262,23 @@ final class MenuBarManagerRegressionTests: PrunrTestCase {
         XCTAssertFalse(delegate.applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared))
     }
 
+    /// Settings and the feedback form get these keys only from the main menu.
+    func testMainMenuCarriesTheTextAndCloseShortcuts() {
+        let items = MainMenu.make().items.flatMap { $0.submenu?.items ?? [] }.filter { !$0.isSeparatorItem }
+        let actions = Dictionary(uniqueKeysWithValues: items.map { ($0.keyEquivalent, $0.action.map(NSStringFromSelector)) })
+
+        XCTAssertEqual(actions, [
+            "z": "undo:", "Z": "redo:", "x": "cut:", "c": "copy:", "v": "paste:", "a": "selectAll:", "w": "performClose:"
+        ])
+        XCTAssertTrue(items.allSatisfy { $0.target == nil && $0.keyEquivalentModifierMask.contains(.command) })
+    }
+
+    func testSparkleTellsPrunrHowACheckEnded() {
+        XCTAssertTrue(SparkleUpdateObserver.instancesRespond(
+            to: NSSelectorFromString("updater:didFinishUpdateCycleForUpdateCheck:error:")
+        ))
+    }
+
     func testEqualSizeCategoriesRemainDeterministicallySortedByName() {
         let manager = MenuBarManager()
         manager.allCategories = [

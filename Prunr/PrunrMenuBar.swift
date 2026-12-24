@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         NSApp.setActivationPolicy(.accessory)
+        NSApp.mainMenu = MainMenu.make()
         configureUpdaterIfPossible()
 
         menuBarManager.setDatabaseOpening(true)
@@ -136,6 +137,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             )
         )
+    }
+}
+
+/// Never visible, because Prunr has no Dock icon. AppKit takes the shortcuts
+/// for text fields and for closing a window from this menu.
+@MainActor
+enum MainMenu {
+    static func make() -> NSMenu {
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+
+        let window = NSMenu(title: "Window")
+        window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+
+        // AppKit treats the first item as the app's own menu.
+        let main = NSMenu()
+        for submenu in [NSMenu(title: "Prunr"), edit, window] {
+            let item = NSMenuItem()
+            item.submenu = submenu
+            main.addItem(item)
+        }
+        return main
     }
 }
 
