@@ -1,13 +1,13 @@
 # Prunr - state
 
-_Updated: 2026-12-23. Live state only, keep under 6,000 bytes (only that much loads at session start). History and the longer 12-20 version: docs/journal.md. Long-term: docs/product-roadmap-2026-09-07.md._
+_Updated: 2026-12-24. Live state only, keep under 6,000 bytes (only that much loads at session start). History and the longer 12-20 version: docs/journal.md. Long-term: docs/product-roadmap-2026-09-07.md._
 
 ## Direction
 Landing page (live popover + sign-up B) is the live thread work, waiting on Merlin's look since 12-14. No night run armed. Linux version parked until Pad ships. Parked: website DMG vs App Store, price (~EUR 5.99 one-time); research in docs/research/.
 
 ## Run
 nightly: none armed (last stopped 2026-12-10, docs/nights/2026-12-10.md)
-full review (Merlin 12-23, "code review the whole thing"): 198 findings, first 18 serious ones checked, all real. Everything in .lab/audit-2026-12-23/ (local only): all.json, verdicts/, fixes/. Running since 20:55 UTC: 3 seat fixers in worktrees fix/live-tracking, fix/first-run, fix/measuring; credit skeptics C1-C4 (max $32, review total max $50); workflow prunr-review-verify-rest (S5-S8 + engine and db runs). Next: gap round, REPORT.md, more fix packages, merge all fixes to branch review/fixes, Mac tests via gh workflow run ci.yml --ref, then Merlin's ok (scan logic + visible). Heavy commands via ~/.cache/prunr-scratch/slot.
+full review (Merlin 12-23, "code review the whole thing"): 198 findings, ~175 confirmed, 4 refuted; files in .lab/audit-2026-12-23/ (local only: all.json, verdicts/, fixes/*.md). Fix branches: fix/naming done, feat/landing-live-popover done (preview updated, waits for Merlin's iPhone check + go), fix/live-tracking, fix/first-run, fix/measuring, fix/lists resumed 12-24 01:45 UTC, almost done. Next: merge all to review/fixes, engine scenarios + db timing on the merged code, Mac tests via gh workflow run ci.yml --ref, second fix wave (settings, views, scan service, freeze branch #9-#11), gap round, REPORT.md, Merlin's ok (scan logic + visible). Credits $33 of max $50. Heavy commands via ~/.cache/prunr-scratch/slot.
 review: landing preview :4193/landing-live/ (systemd user unit review@4193)
 backlog: none queued; candidates in docs/audits/ (dead code removal, older migration tests)
 
@@ -27,7 +27,7 @@ AGENTS.md ## Unattended. UI/schema lands only on Merlin's ok. No push to main, d
 4. Kept branches: chore/social-gif, chore/social-gif-v2, feat/demo-mode (marketing tooling) - rec: none
 5. v33 post-update freeze fix: Mac PASS, Fable review sound - decide: 1 (rec) land and ship in the next alpha; 2 hold.
    - UI picks: pending category shows a blank list (rec: "Updating index..." row, or keep blank); a tap can strand mid-load if the rebuild finishes in between; pending tap no longer reveals a sole file in Finder - branch: night/N2-v33-rebuild (report docs/nights/2026-12-09-T1-freeze-hang.md there)
-7. Landing: live popover replica, brew line, sign-up B ("Get updates") built - rec: merge once he is happy (main push = Pages deploy) - branch: feat/landing-live-popover
+7. Landing: review fixes in (phones scroll, demo adds up, no outside scripts), preview :4193/landing-live/ - needs his iPhone swipe + ok on the privacy line, title, darker green - rec: go live (merge to main = Pages deploy; keep main's website/api) - branch: feat/landing-live-popover
 8. Launch pack drafts, review :4193/launch-pack/. Recs: Show HN on the repo URL, first comment in his own words (HN bans generated text), r/macapps R1, launch Tue 12 Jan 2027 14:00 UTC. Blockers: item 5 shipped, item 3 decided, README "Nothing leaves your Mac" is wrong, landing still "coming soon". Keep the pack off public main (playbook + price idea) - branch: night/N6-launch-pack
 9. Demo GIFs: Merlin records his own (12-10, "too automated"); renderer parked - branch: night/N3-demo-gifs
 10. From night 10 Dec:
