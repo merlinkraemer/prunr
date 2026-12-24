@@ -25,18 +25,20 @@ final class FooterStatusTests: PrunrTestCase {
             isRefreshing: true, foldersNotReadable: true, updateAvailable: true, groupDay: day, preview: .sample, updatedAt: updated
         ), .refreshing)
         XCTAssertEqual(FooterStatus.resolve(
-            foldersNotReadable: true, updateAvailable: true, preview: .sample, updatedAt: updated
-        ), .foldersNotReadable)
+            foldersNotReadable: true, updateAvailable: true, groupDay: day, preview: .sample, updatedAt: updated
+        ), .groupDay(day))
         XCTAssertEqual(FooterStatus.resolve(
-            updateAvailable: true, groupDay: day, preview: .sample, updatedAt: updated
+            foldersNotReadable: true, updateAvailable: true, preview: .sample, updatedAt: updated
         ), .updateAvailable)
-        XCTAssertEqual(FooterStatus.resolve(groupDay: day, preview: .sample, updatedAt: updated), .groupDay(day))
+        XCTAssertEqual(FooterStatus.resolve(
+            foldersNotReadable: true, preview: .sample, updatedAt: updated
+        ), .foldersNotReadable)
         XCTAssertEqual(FooterStatus.resolve(preview: .sample, updatedAt: updated), .preview(.sample))
         XCTAssertEqual(FooterStatus.resolve(updatedAt: updated), .updated(updated))
         XCTAssertEqual(FooterStatus.resolve(), .none)
     }
 
-    func testOpenGroupShowsItsDayInsteadOfFoldersNotReadable() {
+    func testOpenGroupShowsItsDayInsteadOfNotices() {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!
         let day = now.addingTimeInterval(-3 * 86_400)
@@ -55,7 +57,7 @@ final class FooterStatusTests: PrunrTestCase {
         )
         XCTAssertEqual(
             FooterStatus.resolve(foldersNotReadable: true, updateAvailable: true, groupDay: day),
-            .updateAvailable
+            .groupDay(day)
         )
     }
 

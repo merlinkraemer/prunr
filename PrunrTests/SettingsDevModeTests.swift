@@ -144,7 +144,7 @@ final class SettingsDevModeTests: PrunrTestCase {
         XCTAssertEqual(folder.displayPath, "/Users/sample")
         XCTAssertEqual(
             ChangeFeedStateView.dayOneText(folder: folder),
-            "Watching your home folder since today. Changes show here from tomorrow."
+            "Watching your home folder since today. Big changes will show up here."
         )
     }
 
@@ -216,6 +216,85 @@ final class SettingsDevModeTests: PrunrTestCase {
             XCTAssertEqual(manager.allCategories.map(\.category), categoriesBefore)
             XCTAssertNil(self.defaults.object(forKey: HistoryStart.defaultsKey))
         }
+    }
+
+    func testLocationsFromOlderVersionsAreDroppedAndOtherSettingsStay() throws {
+        let extra = TrackedPath(url: URL(fileURLWithPath: "/Applications"), displayName: "Applications")
+        defaults.set(try JSONEncoder().encode([extra]), forKey: "trackedPaths")
+        defaults.set([UUID().uuidString], forKey: "selectedCommonPathIDs")
+        defaults.set([ScanPathPreset.mainBasePathID.uuidString], forKey: "disabledPaths")
+        defaults.set("/Users/sample/dev", forKey: "mainBasePath")
+        defaults.set(["node_modules"], forKey: "customScanIgnores")
+
+        SettingsStore.dropExtraLocations(from: defaults)
+
+        XCTAssertNil(defaults.object(forKey: "trackedPaths"))
+        XCTAssertNil(defaults.object(forKey: "selectedCommonPathIDs"))
+        XCTAssertNil(defaults.object(forKey: "disabledPaths"))
+        XCTAssertEqual(defaults.string(forKey: "mainBasePath"), "/Users/sample/dev")
+        XCTAssertEqual(defaults.stringArray(forKey: "customScanIgnores"), ["node_modules"])
+    }
+
+    func testIgnoredNamesFromOlderVersionsEndWhenTheHistoryStartsOver() {
+        let settings = SettingsStore.shared
+        settings.customScanIgnores = ["node_modules"]
+        XCTAssertTrue(settings.allScanIgnoreNames.contains("node_modules"))
+
+        settings.clearPendingScopeChanges()
+        XCTAssertEqual(settings.allScanIgnoreNames, SettingsStore.defaultScanIgnoreNames)
+    }
+
+    func testOutsideFolderNumberShowsOnlyWithCompleteSizes() {
+        func note(scanning: Bool = false, finished: Bool = true, inventory: Bool = true, loading: Bool = false) -> String? {
+            OutsideFolderNote.text(
+                isScanning: scanning, hasFinishedScan: finished, hasInventory: inventory, isInventoryLoading: loading
+            )
+        }
+
+        XCTAssertNil(note())
+        XCTAssertEqual(note(finished: false, inventory: false), "Known after the first scan.")
+        XCTAssertEqual(note(scanning: true, finished: false), "Known after the first scan.")
+        XCTAssertEqual(note(scanning: true), "Known after this scan.")
+        XCTAssertEqual(note(inventory: false, loading: true), "Loading…")
+        XCTAssertEqual(note(inventory: false), "Known after the next scan.")
+    }
+
+    func testFailedFeedbackKeepsTheMessageAndSentFeedbackClearsIt() async {
+        let draft = FeedbackDraft()
+        draft.message = "  It is slow "
+        draft.email = "me@example.com"
+        var sent: [String] = []
+
+        await draft.send(diagnostics: Data()) { _, _, _ in throw FeedbackServiceError.networkUnavailable }
+        XCTAssertEqual(draft.message, "  It is slow ")
+        XCTAssertTrue(draft.noticeIsError)
+        XCTAssertEqual(draft.notice, FeedbackServiceError.networkUnavailableMessage)
+
+        draft.message += "today"
+        XCTAssertEqual(draft.notice, "", "An old notice goes with the next edit")
+
+        await draft.send(diagnostics: nil) { message, _, _ in sent.append(message) }
+        XCTAssertEqual(sent, [])
+        XCTAssertTrue(draft.noticeIsError)
+
+        await draft.send(diagnostics: Data()) { message, _, _ in sent.append(message) }
+        XCTAssertEqual(sent, ["It is slow today"])
+        XCTAssertEqual(draft.message, "")
+        XCTAssertEqual(draft.email, "me@example.com")
+        XCTAssertEqual(draft.notice, "Feedback sent. Thank you.")
+        XCTAssertFalse(draft.noticeIsError)
+        XCTAssertFalse(draft.isSending)
+    }
+
+    func testTextTypedWhileFeedbackIsSentStays() async {
+        let draft = FeedbackDraft()
+        draft.message = "First"
+        await draft.send(diagnostics: Data()) { _, _, _ in
+            XCTAssertFalse(draft.canSend)
+            draft.message = "First and more"
+        }
+        XCTAssertEqual(draft.message, "First and more")
+        XCTAssertEqual(draft.notice, "Feedback sent. Thank you.")
     }
 
     func testLaunchAtLoginShowsWhatMacOSSaysNotAStoredWish() {

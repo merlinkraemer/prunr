@@ -47,10 +47,58 @@ final class OnboardingFlowTests: PrunrTestCase {
     }
 
     func testPanelOpensByItselfOnlyOnceAndOnlyBeforeTheFirstScan() {
-        XCTAssertTrue(FirstLaunchPanel.shouldOpen(noBaseline: true, openedBefore: false))
-        XCTAssertFalse(FirstLaunchPanel.shouldOpen(noBaseline: true, openedBefore: true))
-        XCTAssertFalse(FirstLaunchPanel.shouldOpen(noBaseline: false, openedBefore: false))
-        XCTAssertFalse(FirstLaunchPanel.shouldOpen(noBaseline: false, openedBefore: true))
+        func opens(noBaseline: Bool, openedBefore: Bool, leftForSystemSettings: Bool = false) -> Bool {
+            FirstLaunchPanel.shouldOpen(
+                noBaseline: noBaseline, openedBefore: openedBefore, leftForSystemSettings: leftForSystemSettings
+            )
+        }
+
+        XCTAssertTrue(opens(noBaseline: true, openedBefore: false))
+        XCTAssertFalse(opens(noBaseline: true, openedBefore: true))
+        XCTAssertFalse(opens(noBaseline: false, openedBefore: false))
+        XCTAssertFalse(opens(noBaseline: false, openedBefore: true))
+
+        // Switching on Full Disk Access restarts Prunr in the middle of setup.
+        XCTAssertTrue(opens(noBaseline: true, openedBefore: true, leftForSystemSettings: true))
+        XCTAssertFalse(opens(noBaseline: false, openedBefore: true, leftForSystemSettings: true))
+    }
+
+    func testSetupHighlightsTheFolderThatWillBeScanned() {
+        XCTAssertNil(OnboardingFolderOption.chosenFolder(storedPath: nil, scanFolderPath: "/Users/sample"))
+        XCTAssertEqual(
+            OnboardingFolderOption.chosenFolder(storedPath: "/Users/sample", scanFolderPath: "/Users/sample/Documents")?.path,
+            "/Users/sample/Documents"
+        )
+    }
+
+    func testFullDiskAccessIsNeededOnlyWhereProtectedFoldersAre() {
+        func needed(_ path: String) -> Bool {
+            PermissionsService.coversProtectedLocations([URL(fileURLWithPath: path, isDirectory: true)], home: home)
+        }
+
+        XCTAssertTrue(needed("/"))
+        XCTAssertTrue(needed("/Users/sample"))
+        XCTAssertTrue(needed("/Users/sample/Library"))
+        XCTAssertFalse(needed("/Users/sample/Desktop"))
+        XCTAssertFalse(needed("/Users/sample/Library/Caches"))
+        XCTAssertFalse(needed("/Users/sample2"))
+    }
+
+    func testReadableFolderWithoutProtectedFoldersReportsAccessNotNeeded() throws {
+        let folder = try createTrackedPathDirectory(named: "PrunrAccess")
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let report = PermissionsService.shared.evaluateScanScopeAccess(scanRootURLs: [folder])
+        XCTAssertTrue(report.isGranted)
+        XCTAssertFalse(report.needsFullDiskAccess)
+    }
+
+    func testOnlyAYellowAccentGetsADarkButtonLabel() {
+        XCTAssertTrue(AccentLabel.usesDarkText(red: 1, green: 0.776, blue: 0))
+        XCTAssertFalse(AccentLabel.usesDarkText(red: 0, green: 0.478, blue: 1))
+        XCTAssertFalse(AccentLabel.usesDarkText(red: 0.969, green: 0.510, blue: 0.106))
+        XCTAssertFalse(AccentLabel.usesDarkText(red: 0.384, green: 0.729, blue: 0.275))
+        XCTAssertFalse(AccentLabel.usesDarkText(red: 0.55, green: 0.55, blue: 0.55))
     }
 
     func testFoldersMacOSAsksAboutAreLimitedToTheScanFolder() {

@@ -311,7 +311,17 @@ final class SettingsStore {
 
     // MARK: - Init
 
+    /// Older versions could add locations and switch them off. No control is left
+    /// for that, and Settings promises that only the one folder is watched.
+    static func dropExtraLocations(from defaults: UserDefaults) {
+        for key in [Keys.trackedPaths, Keys.selectedCommonPathIDs, Keys.disabledPaths] {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
     private init() {
+        Self.dropExtraLocations(from: Self.defaults)
+
         let home = FileManager.default.homeDirectoryForCurrentUser
         let defaultBasePath = TestHost.isActive ? Self.testBasePath : home.path
 
@@ -506,8 +516,12 @@ final class SettingsStore {
         markScopeChanged()
     }
 
+    /// The history starts over with the current folder. Names that older versions
+    /// could ignore go too: no control is left for them, and dropping them later
+    /// would list files that were there all along as new growth.
     func clearPendingScopeChanges() {
         hasPendingScopeChanges = false
+        if !customScanIgnores.isEmpty { customScanIgnores = [] }
     }
 
     func isCommonPath(_ path: TrackedPath) -> Bool {
