@@ -181,7 +181,7 @@ final class PermissionsService {
             return "Home folder"
         }
         if path == "/" {
-            return "Full disk"
+            return "Whole disk"
         }
         if path == "/System" || path.hasPrefix("/System/") {
             return "System"

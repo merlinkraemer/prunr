@@ -454,7 +454,7 @@ final class SettingsStore {
     }
 
     func setMainBasePath(_ url: URL) {
-        let standardizedURL = url.standardizedFileURL
+        let standardizedURL = FolderChange.resolved(url)
         guard mainBasePath != standardizedURL.path else { return }
         mainBasePath = standardizedURL.path
         refreshAvailableCommonPaths(for: standardizedURL)

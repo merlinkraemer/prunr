@@ -358,6 +358,8 @@ private struct FolderSettingsTab: View {
     @Binding var isApplyingScopeChanges: Bool
     /// Picked but not applied; closing Settings forgets it.
     @State private var pendingFolder: URL? = nil
+    /// Why the folder picked last cannot be watched.
+    @State private var folderRefusal: String? = nil
     @State private var didApplyFail = false
     @State private var showApplyConfirmation = false
     @State private var showingAppliedNotice = false
@@ -449,6 +451,13 @@ private struct FolderSettingsTab: View {
                             }
                             .disabled(isScanInProgress)
                         }
+
+                        if let folderRefusal {
+                            Text(folderRefusal)
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     } header: {
                         Text("Folder")
                     } footer: {
@@ -467,7 +476,7 @@ private struct FolderSettingsTab: View {
                                 Label("Granted", systemImage: "checkmark.circle.fill")
                                     .foregroundStyle(.green)
                             case false?:
-                                Button("Open Privacy Settings") {
+                                Button("Open System Settings") {
                                     openScanAccessSettings()
                                 }
                                 .buttonStyle(.borderedProminent)
@@ -477,7 +486,7 @@ private struct FolderSettingsTab: View {
                         }
                     }
 
-                    Section("Not watched") {
+                    Section("Not measured") {
                         if let outsideFolderNote {
                             Text(outsideFolderNote)
                                 .foregroundStyle(.secondary)
@@ -553,7 +562,9 @@ private struct FolderSettingsTab: View {
             allowsMultipleSelection: false
         ) { result in
             if case .success(let urls) = result, let url = urls.first {
-                pendingFolder = FolderChange.pending(picked: url, currentPath: settingsStore.mainBasePath)
+                let currentPath = settingsStore.mainBasePath
+                folderRefusal = FolderChange.refusal(picked: url, currentPath: currentPath)
+                pendingFolder = folderRefusal == nil ? FolderChange.pending(picked: url, currentPath: currentPath) : nil
                 didApplyFail = false
             }
         }

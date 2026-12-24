@@ -26,6 +26,12 @@ enum OnboardingPage: Int, CaseIterable {
         return .scan
     }
 
+    /// Before the first choice Continue takes the highlighted folder. After that
+    /// it needs the chosen folder to be there.
+    static func canContinue(folderChosen: Bool, folderExists: Bool) -> Bool {
+        !folderChosen || folderExists
+    }
+
     static func canStartScan(accessGranted: Bool, accessSkipped: Bool) -> Bool {
         accessGranted || accessSkipped
     }
@@ -71,7 +77,6 @@ struct OnboardingFolderOption: Identifiable, Equatable {
 
     static func options(home: URL, custom: URL?) -> [OnboardingFolderOption] {
         let desktop = home.appendingPathComponent("Desktop", isDirectory: true)
-        let fullDisk = URL(fileURLWithPath: "/", isDirectory: true)
         var options = [
             OnboardingFolderOption(
                 id: "home",
@@ -86,13 +91,6 @@ struct OnboardingFolderOption: Identifiable, Equatable {
                 badge: nil,
                 subtitle: displayPath(for: desktop, home: home),
                 url: desktop
-            ),
-            OnboardingFolderOption(
-                id: "full-disk",
-                title: "Full disk",
-                badge: nil,
-                subtitle: "/",
-                url: fullDisk
             )
         ]
 
@@ -100,7 +98,7 @@ struct OnboardingFolderOption: Identifiable, Equatable {
             options.insert(
                 OnboardingFolderOption(
                     id: "custom",
-                    title: "Custom folder",
+                    title: custom.standardizedFileURL.path == "/" ? "Whole disk" : "Custom folder",
                     badge: nil,
                     subtitle: displayPath(for: custom, home: home),
                     url: custom

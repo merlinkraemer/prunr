@@ -62,6 +62,8 @@ struct MenuBarView: View {
     }()
     @State private var onboardingChosenFolderExists = MenuBarView.storedOnboardingFolder()
         .map { menuBarViewDirectoryExists(at: $0) } ?? false
+    /// Why the folder clicked last in setup cannot be watched.
+    @State private var onboardingFolderRefusal: String? = nil
     @State private var skippedFullDiskAccess = false
     /// The switch on the scan page. Nothing happens before Start Scan.
     @State private var launchAtLoginChoice: Bool? = nil
@@ -171,6 +173,13 @@ struct MenuBarView: View {
 
     private var onboardingFolderStepComplete: Bool {
         hasEnabledScanPath && selectedScanFolderExists && onboardingChosenFolderExists
+    }
+
+    private var isOnboardingFolderMissing: Bool {
+        !isOnboardingPreview && !OnboardingPage.canContinue(
+            folderChosen: onboardingChosenFolderPath != nil,
+            folderExists: onboardingFolderStepComplete
+        )
     }
 
     private var onboardingPermissionSatisfied: Bool {
@@ -734,6 +743,14 @@ struct MenuBarView: View {
                 }
                 .padding(.top, 12)
 
+                if let onboardingFolderRefusal, !isOnboardingPreview {
+                    Text(onboardingFolderRefusal)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 6)
+                }
+
                 onboardingHairline
                     .padding(.top, 6)
 
@@ -839,7 +856,7 @@ struct MenuBarView: View {
     private func onboardingButtons(for page: OnboardingPage) -> some View {
         switch page {
         case .folder:
-            onboardingButton("Continue", style: .primary) {
+            onboardingButton("Continue", style: .primary, isDisabled: isOnboardingFolderMissing) {
                 continueFromOnboardingFolder()
             }
 
@@ -896,7 +913,7 @@ struct MenuBarView: View {
                         }
                     }
 
-                    Text(option.subtitle)
+                    Text(isSelected && isOnboardingFolderMissing ? "\(option.subtitle) not found" : option.subtitle)
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -1115,8 +1132,7 @@ struct MenuBarView: View {
         guard !isOnboardingPreview else { return }
         manager.showOnboardingFolderPicker { url in
             if let url = url {
-                customOnboardingFolderPath = url
-                applyOnboardingScanFolder(url)
+                applyOnboardingScanFolder(url, isCustom: true)
             }
         }
     }
@@ -2009,8 +2025,8 @@ struct MenuBarView: View {
         )
     }
 
-    /// Setup must highlight the folder it is going to scan. Its own choices are
-    /// stored before the scan folder changes, so they end at the guard.
+    /// Setup must highlight the folder it is going to scan. For its own choices
+    /// both are the same already, so they end at the guard.
     private func followFolderChangedInSettings() {
         let folder = selectedScanFolderURL.standardizedFileURL
         guard onboardingChosenFolderPath?.standardizedFileURL.path != folder.path else { return }
@@ -2023,9 +2039,20 @@ struct MenuBarView: View {
         UserDefaults.standard.set(url.path, forKey: "onboardingChosenFolderPath")
     }
 
-    private func applyOnboardingScanFolder(_ url: URL) {
-        setOnboardingChosenFolder(url)
+    private func applyOnboardingScanFolder(_ url: URL, isCustom: Bool = false) {
+        onboardingFolderRefusal = FolderChange.refusal(picked: url, currentPath: settingsStore.mainBasePath)
+        guard onboardingFolderRefusal == nil else { return }
+
         settingsStore.setMainBasePath(url)
+        // A linked folder is watched at its real place, which then gets its own row.
+        let folder = selectedScanFolderURL.standardizedFileURL
+        if isCustom || folder.path != url.standardizedFileURL.path {
+            customOnboardingFolderPath = folder
+        }
+        setOnboardingChosenFolder(folder)
+        // Until the check that follows says otherwise, or Continue would flicker.
+        selectedScanFolderExists = true
+        onboardingChosenFolderExists = true
         settingsStore.setPathEnabled(settingsStore.mainTrackedPath, enabled: true)
         manager.errorMessage = nil
         refreshScanAccess()

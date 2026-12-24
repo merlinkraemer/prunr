@@ -1,10 +1,33 @@
 import Foundation
 
-/// A folder picked in Settings. Nothing switches until the user applies it.
+/// A folder picked in setup or Settings. In Settings nothing switches until the
+/// user applies it.
 enum FolderChange {
+    /// The real place behind a link. A scan does not enter a linked folder, and
+    /// macOS reports changes under the real path.
+    static func resolved(_ url: URL) -> URL {
+        url.resolvingSymlinksInPath().standardizedFileURL
+    }
+
+    /// Why the picked folder cannot be watched, or nil. The folder Prunr already
+    /// watches stays accepted.
+    static func refusal(picked: URL, currentPath: String) -> String? {
+        let path = resolved(picked).path
+        guard path != URL(fileURLWithPath: currentPath, isDirectory: true).standardizedFileURL.path else { return nil }
+
+        if path == "/" || path == "/System/Volumes/Data" {
+            return "Prunr can't watch the whole disk. Choose Home or another folder."
+        }
+        // Any folder inside would be skipped because of where it is.
+        if ScanSkipRules.shouldSkipDirectory(path: path + "/folder", ignoredNames: []) {
+            return "Prunr can't measure this folder. iCloud Drive and Mail are left out. Choose another folder."
+        }
+        return nil
+    }
+
     /// The picked folder, or nil when it is the one Prunr already watches.
     static func pending(picked: URL, currentPath: String) -> URL? {
-        let pickedURL = picked.standardizedFileURL
+        let pickedURL = resolved(picked)
         let currentURL = URL(fileURLWithPath: currentPath, isDirectory: true).standardizedFileURL
         return pickedURL.path == currentURL.path ? nil : pickedURL
     }

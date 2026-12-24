@@ -5,11 +5,11 @@ import XCTest
 final class OnboardingFlowTests: PrunrTestCase {
     private let home = URL(fileURLWithPath: "/Users/sample", isDirectory: true)
 
-    func testFolderOptionsAreHomeDesktopAndFullDisk() {
+    func testFolderOptionsAreHomeAndDesktop() {
         let options = OnboardingFolderOption.options(home: home, custom: nil)
 
-        XCTAssertEqual(options.map(\.title), ["Home", "Desktop", "Full disk"])
-        XCTAssertEqual(options.map(\.subtitle), ["~", "~/Desktop", "/"])
+        XCTAssertEqual(options.map(\.title), ["Home", "Desktop"])
+        XCTAssertEqual(options.map(\.subtitle), ["~", "~/Desktop"])
         XCTAssertEqual(options.first?.badge, "Recommended")
         XCTAssertEqual(options.dropFirst().compactMap(\.badge), [])
         XCTAssertFalse(options.contains { $0.url.lastPathComponent == "dev" })
@@ -18,10 +18,69 @@ final class OnboardingFlowTests: PrunrTestCase {
     func testCustomFolderLeadsTheListUnlessItIsAlreadyAnOption() {
         let custom = home.appendingPathComponent("Projects", isDirectory: true)
         let withCustom = OnboardingFolderOption.options(home: home, custom: custom)
-        XCTAssertEqual(withCustom.map(\.subtitle), ["~/Projects", "~", "~/Desktop", "/"])
+        XCTAssertEqual(withCustom.map(\.subtitle), ["~/Projects", "~", "~/Desktop"])
 
         let desktop = home.appendingPathComponent("Desktop", isDirectory: true)
-        XCTAssertEqual(OnboardingFolderOption.options(home: home, custom: desktop).count, 3)
+        XCTAssertEqual(OnboardingFolderOption.options(home: home, custom: desktop).count, 2)
+    }
+
+    func testSomeoneWatchingTheWholeDiskKeepsItInSetup() {
+        let options = OnboardingFolderOption.options(home: home, custom: URL(fileURLWithPath: "/"))
+        XCTAssertEqual(options.map(\.title), ["Whole disk", "Home", "Desktop"])
+        XCTAssertNil(FolderChange.refusal(picked: URL(fileURLWithPath: "/"), currentPath: "/"))
+    }
+
+    func testFoldersPrunrCannotWatchAreRefused() {
+        func refusal(_ path: String) -> String? {
+            FolderChange.refusal(picked: URL(fileURLWithPath: path, isDirectory: true), currentPath: "/Users/sample")
+        }
+
+        XCTAssertEqual(refusal("/"), "Prunr can't watch the whole disk. Choose Home or another folder.")
+        XCTAssertNotNil(refusal("/System/Volumes/Data"))
+        for path in [
+            "/Users/sample/Library/Mobile Documents/com~apple~CloudDocs",
+            "/Users/sample/Library/Mobile Documents/com~apple~CloudDocs/Work",
+            "/Users/sample/Library/Mail"
+        ] {
+            XCTAssertEqual(
+                refusal(path),
+                "Prunr can't measure this folder. iCloud Drive and Mail are left out. Choose another folder.",
+                path
+            )
+        }
+        for path in ["/Users/sample", "/Users/sample/Documents", "/Users/sample/Library", "/Volumes/Backup"] {
+            XCTAssertNil(refusal(path), path)
+        }
+    }
+
+    func testALinkedFolderIsWatchedAtItsRealPlace() throws {
+        let root = FolderChange.resolved(try createTrackedPathDirectory(named: "PrunrLink"))
+        defer { try? FileManager.default.removeItem(at: root) }
+        let real = root.appendingPathComponent("Real", isDirectory: true)
+        let link = root.appendingPathComponent("Desktop", isDirectory: true)
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+
+        let settings = SettingsStore.shared
+        let before = settings.mainBasePath
+        defer {
+            settings.setMainBasePath(URL(fileURLWithPath: before, isDirectory: true))
+            settings.clearPendingScopeChanges()
+        }
+        settings.setMainBasePath(link)
+        XCTAssertEqual(settings.mainBasePath, real.path)
+
+        XCTAssertNil(FolderChange.pending(picked: link, currentPath: real.path))
+        XCTAssertEqual(
+            FolderChange.pending(picked: link, currentPath: link.path)?.path, real.path,
+            "Picking a linked folder again repairs an old choice"
+        )
+    }
+
+    func testContinueNeedsAChosenFolderToBeThere() {
+        XCTAssertTrue(OnboardingPage.canContinue(folderChosen: false, folderExists: false))
+        XCTAssertTrue(OnboardingPage.canContinue(folderChosen: true, folderExists: true))
+        XCTAssertFalse(OnboardingPage.canContinue(folderChosen: true, folderExists: false))
     }
 
     func testDisplayPathShortensOnlyTheHomeFolder() {
