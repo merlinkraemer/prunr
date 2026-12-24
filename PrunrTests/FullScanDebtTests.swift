@@ -246,9 +246,10 @@ final class FullScanDebtTests: PrunrTestCase {
             let before = try await self.snapshotCount()
             manager.recordFileWatcherChangeBatch(Self.burst())
             for _ in 0..<3 { await manager.checkGrowth() }
-            try await Task.sleep(for: .seconds(2))
-            let afterOwed = try await self.snapshotCount()
-            XCTAssertEqual(afterOwed, before, "the last scan ended seconds ago")
+            XCTAssertEqual(
+                try XCTUnwrap(manager.lastScheduledRecentChangeRefreshDelay), 5 * 60, accuracy: 10,
+                "the last scan ended seconds ago"
+            )
             XCTAssertTrue(manager.needsAuthoritativeReconciliation)
 
             try await self.setSnapshotAge(2 * self.hour)
@@ -275,6 +276,29 @@ final class FullScanDebtTests: PrunrTestCase {
             let scanned = try await self.waitUntil(seconds: 20) { manager.fullScanDebt == nil && !manager.isLoading }
             XCTAssertTrue(scanned)
             XCTAssertEqual(manager.consecutiveFailedFullScans, 0)
+        }
+    }
+
+    /// Setup shows why the first scan failed. A retry on its own would wipe that (#220).
+    func testAFailedFirstScanIsNotRepeatedByItself() async throws {
+        try await withScannedRoot(scanned: false) { root, manager in
+            manager.noBaseline = true
+            manager.isPermissionConfirmedForProtectedTraversal = true
+            manager.recordFileWatcherChangeBatch(Self.burst())
+            let missing = TrackedPath(url: Self.away(root), displayName: "Missing")
+
+            _ = await manager.loadInventory(trackedPathsOverride: [missing])
+
+            XCTAssertNotNil(manager.errorMessage)
+            XCTAssertTrue(manager.needsAuthoritativeReconciliation)
+            XCTAssertFalse(manager.makeDiagnosticsContext().dirtyRefreshScheduled)
+            await manager.checkGrowth()
+            XCTAssertFalse(manager.makeDiagnosticsContext().dirtyRefreshScheduled)
+
+            let succeeded = await manager.loadInventory()
+            XCTAssertTrue(succeeded)
+            manager.recordFileWatcherChangeBatch(Self.burst())
+            XCTAssertTrue(manager.makeDiagnosticsContext().dirtyRefreshScheduled)
         }
     }
 
@@ -345,6 +369,55 @@ final class FullScanDebtTests: PrunrTestCase {
             let succeeded = await manager.loadInventory(isAutomatic: true)
             XCTAssertTrue(succeeded)
             XCTAssertTrue(manager.changedFolders.isEmpty)
+        }
+    }
+
+    /// 3,000 deleted files and their folders in one batch, like a big Trash being emptied (#221).
+    func testABigDeletionIsReadWithoutAFullScan() async throws {
+        try await withScannedRoot { root, manager in
+            let sizeBefore = try await self.trackedBytes()
+            let snapshots = try await self.snapshotCount()
+            let big = root.appendingPathComponent("old/big", isDirectory: true)
+            var paths: [String] = []
+            for index in 0..<60 {
+                let folder = big.appendingPathComponent("sub-\(index)", isDirectory: true)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                for file in 0..<50 {
+                    let url = folder.appendingPathComponent("\(file).o")
+                    try Data(repeating: 0x54, count: 4_096).write(to: url)
+                    paths.append(url.path)
+                }
+                paths.append(folder.path)
+            }
+            paths.append(big.path)
+            manager.recordFileWatcherChangeBatch(Self.burst(folders: [big]))
+            await manager.performRecentChangeRefresh(includingFolders: true)
+            let sizeWithFolder = try await self.trackedBytes()
+            XCTAssertGreaterThanOrEqual(sizeWithFolder - sizeBefore, 3_000 * 4_096)
+
+            try FileManager.default.removeItem(at: big)
+            let removedFile = Self.flags(kFSEventStreamEventFlagItemRemoved)
+            let removedFolder = Self.flags(kFSEventStreamEventFlagItemRemoved | kFSEventStreamEventFlagItemIsDir)
+            let flags = paths.map { $0.hasSuffix(".o") ? removedFile : removedFolder }
+            var recent = FSEventsWatcher.RecentFolders(watchedRoots: [root.path])
+            recent.note(paths: paths, flags: flags)
+            let batch = try XCTUnwrap(FSEventsWatcher.classifyEvents(paths: paths, flags: flags, folders: recent))
+            XCTAssertEqual(batch.changedFolders, [big.path])
+
+            let trashPaths = paths.map { $0.replacingOccurrences(of: "/old/big", with: "/.Trash/big") }
+            recent.note(paths: trashPaths, flags: flags)
+            let trash = FSEventsWatcher.classifyEvents(paths: trashPaths, flags: flags, folders: recent)
+            XCTAssertEqual(trash?.changedFolders.map { ($0 as NSString).lastPathComponent }, ["big"])
+            XCTAssertEqual(trash?.changedFolders.first?.contains("/.Trash/"), true)
+
+            manager.recordFileWatcherChangeBatch(batch)
+            await manager.performRecentChangeRefresh(includingFolders: true)
+
+            let sizeAfter = try await self.trackedBytes()
+            XCTAssertEqual(sizeAfter, sizeBefore)
+            XCTAssertNil(manager.fullScanDebt)
+            let snapshotsAfter = try await self.snapshotCount()
+            XCTAssertEqual(snapshotsAfter, snapshots)
         }
     }
 
@@ -502,7 +575,7 @@ final class FullScanDebtTests: PrunrTestCase {
 
             await manager.checkGrowth()
 
-            XCTAssertEqual(manager.fullScanProblem, .folderMissing(root.lastPathComponent))
+            XCTAssertEqual(manager.fullScanProblem, .folderMissing(path: root.path))
             XCTAssertNil(manager.lastManualRefreshAt)
             let sizeWhileMissing = try await self.trackedBytes()
             XCTAssertEqual(sizeWhileMissing, sizeBefore, "a missing folder is not a deleted one")
@@ -510,7 +583,7 @@ final class FullScanDebtTests: PrunrTestCase {
             await manager.performSilentReconciliation()
             await manager.performSilentReconciliation()
             XCTAssertEqual(manager.consecutiveFailedFullScans, 2)
-            XCTAssertEqual(manager.fullScanProblem, .folderMissing(root.lastPathComponent))
+            XCTAssertEqual(manager.fullScanProblem, .folderMissing(path: root.path))
 
             try FileManager.default.moveItem(at: Self.away(root), to: root)
             await manager.updateMissingFolders()
@@ -532,6 +605,18 @@ final class FullScanDebtTests: PrunrTestCase {
             XCTAssertNil(manager.fullScanProblem, "one failure is retried quietly")
             _ = await manager.loadInventory(isAutomatic: true, trackedPathsOverride: [missing])
             XCTAssertEqual(manager.fullScanProblem, .scanFailed)
+
+            let refused = root.deletingLastPathComponent().appendingPathComponent("PrunrRefused", isDirectory: true)
+            try FileManager.default.createDirectory(at: refused, withIntermediateDirectories: true)
+            defer {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: refused.path)
+                try? FileManager.default.removeItem(at: refused)
+            }
+            try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: refused.path)
+            _ = await manager.loadInventory(isAutomatic: true, trackedPathsOverride: [
+                TrackedPath(url: refused, displayName: "Refused")
+            ])
+            XCTAssertEqual(manager.fullScanProblem, .accessDenied)
 
             await manager.retryFullScan()
             XCTAssertNil(manager.fullScanProblem)
@@ -645,6 +730,12 @@ final class FullScanDebtTests: PrunrTestCase {
         }
     }
 
+    /// Backoff timers of an old manager would scan the folders of a later test.
+    private static func retire(_ manager: MenuBarManager) async {
+        await manager.quiesceScansForScopeChange()
+        await MenuBarManager.shared?.quiesceScansForScopeChange()
+    }
+
     /// A small tracked folder, scanned once by the manager unless `scanned` is false.
     private func withScannedRoot(
         scanned: Bool = true,
@@ -682,7 +773,13 @@ final class FullScanDebtTests: PrunrTestCase {
                 let succeeded = await manager.loadInventory(isAutomatic: true)
                 XCTAssertTrue(succeeded)
             }
-            try await body(root, manager)
+            do {
+                try await body(root, manager)
+            } catch {
+                await Self.retire(manager)
+                throw error
+            }
+            await Self.retire(manager)
         }
     }
 }

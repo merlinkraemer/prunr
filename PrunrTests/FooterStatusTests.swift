@@ -14,29 +14,31 @@ final class FooterStatusTests: PrunrTestCase {
             foldersNotReadable: true, updateAvailable: true, groupDay: day, preview: .sample, updatedAt: updated
         ), .notice("No longer on disk"))
         XCTAssertEqual(FooterStatus.resolve(
-            refreshFailed: true, scanText: "Scanning 42%", isRefreshing: true,
+            scanText: "Scanning 42%", isRefreshing: true, scanProblem: .scanFailed,
             foldersNotReadable: true, updateAvailable: true, groupDay: day, preview: .sample, updatedAt: updated
-        ), .refreshFailed)
+        ), .groupDay(day))
         XCTAssertEqual(FooterStatus.resolve(
-            scanText: "Scanning 42%", isRefreshing: true,
-            foldersNotReadable: true, updateAvailable: true, groupDay: day, preview: .sample, updatedAt: updated
+            refreshFailed: true, scanText: "Scanning 42%", isRefreshing: true,
+            foldersNotReadable: true, updateAvailable: true, preview: .sample, updatedAt: updated
         ), .scanning("Scanning 42%", progress: nil))
         XCTAssertEqual(FooterStatus.resolve(
-            isRefreshing: true, foldersNotReadable: true, updateAvailable: true, groupDay: day, preview: .sample, updatedAt: updated
+            refreshFailed: true, isRefreshing: true, foldersNotReadable: true, updateAvailable: true, updatedAt: updated
         ), .refreshing)
         XCTAssertEqual(FooterStatus.resolve(
-            foldersNotReadable: true, updateAvailable: true, preview: .sample, updatedAt: updated
-        ), .foldersNotReadable)
+            refreshFailed: true, scanProblem: .scanFailed, foldersNotReadable: true, updateAvailable: true, updatedAt: updated
+        ), .refreshFailed)
         XCTAssertEqual(FooterStatus.resolve(
-            updateAvailable: true, groupDay: day, preview: .sample, updatedAt: updated
+            scanProblem: .scanFailed, foldersNotReadable: true, updateAvailable: true, preview: .sample, updatedAt: updated
         ), .updateAvailable)
-        XCTAssertEqual(FooterStatus.resolve(groupDay: day, preview: .sample, updatedAt: updated), .groupDay(day))
+        XCTAssertEqual(FooterStatus.resolve(
+            foldersNotReadable: true, preview: .sample, updatedAt: updated
+        ), .foldersNotReadable)
         XCTAssertEqual(FooterStatus.resolve(preview: .sample, updatedAt: updated), .preview(.sample))
         XCTAssertEqual(FooterStatus.resolve(updatedAt: updated), .updated(updated))
         XCTAssertEqual(FooterStatus.resolve(), .none)
     }
 
-    func testOpenGroupShowsItsDayInsteadOfFoldersNotReadable() {
+    func testAGroupsPageKeepsItsDayUnlessTheListCannotBeRead() {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!
         let day = now.addingTimeInterval(-3 * 86_400)
@@ -50,36 +52,47 @@ final class FooterStatusTests: PrunrTestCase {
             .foldersNotReadable
         )
         XCTAssertEqual(
-            FooterStatus.resolve(isRefreshing: true, foldersNotReadable: true, groupDay: day),
-            .refreshing
+            FooterStatus.resolve(isRefreshing: true, foldersNotReadable: true, updateAvailable: true, groupDay: day),
+            .groupDay(day)
         )
+        // There the footer's Retry is the only one, and pressing it must show.
+        XCTAssertEqual(FooterStatus.resolve(refreshFailed: true, groupDay: day), .refreshFailed)
+        XCTAssertEqual(FooterStatus.resolve(refreshFailed: true, isRefreshing: true, groupDay: day), .refreshing)
+        // The page shows this one as a ring beside the day.
         XCTAssertEqual(
-            FooterStatus.resolve(foldersNotReadable: true, updateAvailable: true, groupDay: day),
-            .updateAvailable
+            FooterStatus.work(scanText: "Scanning 42%", scanProgress: 0.42, isRefreshing: true),
+            .scanning("Scanning 42%", progress: 0.42)
         )
+        XCTAssertNil(FooterStatus.work(scanText: nil, scanProgress: nil, isRefreshing: false))
     }
 
-    func testAMissingFolderOutranksUnreadableFoldersAndAFailedScanDoesNot() {
+    func testScanProblemsOutrankUnreadableFoldersUnlessAccessIsTheCure() {
         let updated = now.addingTimeInterval(-120)
+        let missing = MenuBarManager.FullScanProblem.folderMissing(path: "/Users/alex/Movies")
 
         XCTAssertEqual(
-            FooterStatus.resolve(scanProblem: .folderMissing("Movies"), foldersNotReadable: true, updatedAt: updated),
-            .scanProblem(.folderMissing("Movies"))
+            FooterStatus.resolve(scanProblem: missing, foldersNotReadable: true, updatedAt: updated),
+            .scanProblem(missing)
         )
         XCTAssertEqual(
             FooterStatus.resolve(scanProblem: .scanFailed, foldersNotReadable: true, updatedAt: updated),
-            .foldersNotReadable
+            .scanProblem(.scanFailed)
         )
         XCTAssertEqual(
-            FooterStatus.resolve(scanProblem: .scanFailed, updateAvailable: true, updatedAt: updated),
-            .scanProblem(.scanFailed)
+            FooterStatus.resolve(scanProblem: .accessDenied, foldersNotReadable: true, updatedAt: updated),
+            .foldersNotReadable
+        )
+        XCTAssertEqual(FooterStatus.resolve(scanProblem: .accessDenied, updatedAt: updated), .foldersNotReadable)
+        XCTAssertEqual(
+            FooterStatus.resolve(scanProblem: missing, updateAvailable: true, updatedAt: updated),
+            .updateAvailable
         )
         XCTAssertEqual(
             FooterStatus.resolve(scanText: "Scanning 42%", scanProblem: .scanFailed),
             .scanning("Scanning 42%", progress: nil)
         )
         XCTAssertEqual(FooterStatus.resolve(scanProblem: .scanFailed, groupDay: now), .groupDay(now))
-        XCTAssertEqual(FooterStatus.scanProblem(.folderMissing("Movies")).text(), "Movies not found")
+        XCTAssertEqual(FooterStatus.scanProblem(missing).text(), "Movies not found")
         XCTAssertEqual(FooterStatus.scanProblem(.scanFailed).text(), "Last full scan failed")
     }
 
