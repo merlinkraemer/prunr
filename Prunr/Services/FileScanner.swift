@@ -534,18 +534,34 @@ enum ScanSkipRules {
     /// Raise this when a place that used to be skipped is measured, and name
     /// the place in `skipped(_:inVersion:)`: what was in it already is then not
     /// reported as growth (`ScanCoverage`).
-    /// 2: the Trash.
+    /// 2: the Trash, `.build/derivedData`, and `library/mail` and
+    /// `library/saved application state` outside a home folder.
     static let version = 2
 
-    /// True when the rules of `version` skipped `path` and today's do not.
+    /// True when the rules of `version` skipped `path`, a place that today's
+    /// rules measure.
     static func skipped(_ path: String, inVersion version: Int) -> Bool {
         guard version < 2 else { return false }
-        return path.split(separator: "/").contains { $0.lowercased() == ".trash" }
+        if path.contains("/.build/derivedData/") { return true }
+        let components = path.split(separator: "/").map { $0.lowercased() }
+        return components.contains(".trash") || components.indices.contains { isAppleLibraryFolder(components, at: $0) }
     }
 
-    private static let internalPathFragments: [String] = [
-        "/.build/derivedData/"
-    ]
+    /// `Library/Mail` and `Library/Saved Application State`, wherever they are.
+    private static func isAppleLibraryFolder(_ components: [String], at index: Int) -> Bool {
+        index > 0 && components[index - 1] == "library"
+            && (components[index] == "mail" || components[index] == "saved application state")
+    }
+
+    /// True when `components` is a home folder: this account's, or
+    /// `/Users/<name>` for a scan of the whole disk.
+    private static func isHomeFolder(_ components: ArraySlice<String>) -> Bool {
+        let home = components.starts(with: dataVolume) ? components.dropFirst(dataVolume.count) : components
+        if home.count == 2, home.first == "users" { return true }
+        return home.elementsEqual(UnitResolver.defaultHome.split(separator: "/").map { $0.lowercased() })
+    }
+
+    private static let dataVolume = ["system", "volumes", "data"]
 
     private static let iCloudPathFragments: [String] = [
         "/Library/Mobile Documents/",
@@ -568,10 +584,6 @@ enum ScanSkipRules {
             return true
         }
 
-        for fragment in internalPathFragments where standardizedPath.contains(fragment) {
-            return true
-        }
-
         for fragment in iCloudPathFragments where standardizedPath.contains(fragment) {
             return true
         }
@@ -586,9 +598,6 @@ enum ScanSkipRules {
         ignoredNames: Set<String>
     ) -> Bool {
         if PrunrInternalPaths.isInternalPath(standardizedPath) {
-            return true
-        }
-        for fragment in internalPathFragments where standardizedPath.contains(fragment) {
             return true
         }
 
@@ -615,15 +624,11 @@ enum ScanSkipRules {
 
         let components = path.split(separator: "/").map { String($0).lowercased() }
         for index in components.indices {
-            switch components[index] {
-            case "mail" where index > 0 && components[index - 1] == "library":
+            if components[index] == ".mobilebackups" {
                 return true
-            case ".mobilebackups":
+            }
+            if isAppleLibraryFolder(components, at: index), isHomeFolder(components[..<(index - 1)]) {
                 return true
-            case "saved application state" where index > 0 && components[index - 1] == "library":
-                return true
-            default:
-                continue
             }
         }
 

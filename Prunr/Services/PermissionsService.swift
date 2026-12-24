@@ -17,6 +17,8 @@ final class PermissionsService {
     struct ScanScopeAccessReport: Sendable {
         let isGranted: Bool
         let blockedLocations: [String]
+        /// A scan root itself is refused, not just something inside it.
+        var isRootBlocked = false
 
         static let granted = ScanScopeAccessReport(isGranted: true, blockedLocations: [])
         static let debugDenied = ScanScopeAccessReport(isGranted: false, blockedLocations: ["Debug override"])
@@ -80,6 +82,8 @@ final class PermissionsService {
             }
         }
 
+        let isRootBlocked = !blocked.isEmpty
+
         for candidate in Self.protectedProbeCandidates(for: roots) {
             let probe = Self.probeRootAccess(candidate)
             switch probe {
@@ -96,7 +100,7 @@ final class PermissionsService {
         if blocked.isEmpty {
             return .granted
         }
-        return ScanScopeAccessReport(isGranted: false, blockedLocations: blocked.sorted())
+        return ScanScopeAccessReport(isGranted: false, blockedLocations: blocked.sorted(), isRootBlocked: isRootBlocked)
     }
 
     // MARK: - Permission Request

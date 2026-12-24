@@ -635,11 +635,16 @@ extension ScanCoverage {
         if let stored = stored(trackedPathId: trackedPathId), stored.snapshotId == snapshotId {
             return stored
         }
-        return ScanCoverage(
-            snapshotId: snapshotId,
-            rulesVersion: 1,
-            unreadableRoots: try await unrecordedPrivateFolders(snapshotId: snapshotId, home: home)
-        )
+        let guess = Guess(trackedPathId: trackedPathId, snapshotId: snapshotId, hasAccess: canList(home + fullAccessFolder))
+        let known = guesses.withLock { $0[guess] }
+        let folders: Set<String>
+        if let known {
+            folders = known
+        } else {
+            folders = try await unrecordedPrivateFolders(snapshotId: snapshotId, home: home, hasAccess: guess.hasAccess)
+            guesses.withLock { $0[guess] = folders }
+        }
+        return ScanCoverage(snapshotId: snapshotId, rulesVersion: 1, unreadableRoots: folders)
     }
 
     static func hasRecord(trackedPathId: UUID, snapshotId: Int64) -> Bool {
@@ -661,22 +666,58 @@ extension ScanCoverage {
         return (records?[trackedPathId.uuidString] as? Data).flatMap { try? JSONDecoder().decode(ScanCoverage.self, from: $0) }
     }
 
-    /// Snapshots from before these records do not say what was denied. Every
-    /// account has the first folder, and only Full Disk Access opens it: with
-    /// no trace of it, the other folders behind that switch are unknown as well.
-    private static func unrecordedPrivateFolders(snapshotId: Int64, home: String) async throws -> Set<String> {
+    /// Every account has this folder, and only Full Disk Access opens it.
+    /// Looking at it never makes macOS ask.
+    private static let fullAccessFolder = "/Library/Application Support/com.apple.TCC"
+
+    /// Until the first scan writes a record, every watcher batch asks again.
+    private struct Guess: Hashable {
+        let trackedPathId: UUID
+        let snapshotId: Int64
+        let hasAccess: Bool
+    }
+
+    private static let guesses = OSAllocatedUnfairLock(initialState: [Guess: Set<String>]())
+
+    /// Snapshots from before these records do not say what was denied. With no
+    /// trace of `fullAccessFolder`, the other folders macOS can refuse are
+    /// unknown as well when the snapshot has nothing in them.
+    private static func unrecordedPrivateFolders(snapshotId: Int64, home: String, hasAccess: Bool) async throws -> Set<String> {
         let db = DatabaseManager.shared
-        guard try await !db.hasSnapshotEntries(snapshotId: snapshotId, below: home + "/Library/Application Support/com.apple.TCC") else {
+        guard try await !db.hasSnapshotEntries(snapshotId: snapshotId, below: home + fullAccessFolder) else {
             return []
         }
-        var unknown: Set<String> = []
-        for folder in ["Library/Messages", "Library/Safari", "Library/Application Support/MobileSync"] {
-            let path = home + "/" + folder
-            if try await !db.hasSnapshotEntries(snapshotId: snapshotId, below: path) {
-                unknown.insert(path)
+        var folders = [
+            fullAccessFolder, "/Library/Messages", "/Library/Safari", "/Library/Application Support/MobileSync",
+            "/Desktop", "/Documents", "/Downloads"
+        ].map { home + $0 }
+        // macOS may ask when another app's data is looked at, so only with access.
+        if hasAccess, let scannedAt = try await db.fetchSnapshotCreatedAt(snapshotId: snapshotId) {
+            for parent in ["/Library/Containers", "/Library/Group Containers"] {
+                folders += subfolders(of: home + parent, createdBefore: scannedAt)
             }
         }
+        var unknown: Set<String> = []
+        for folder in folders {
+            let isKnown = try await db.hasSnapshotEntries(snapshotId: snapshotId, below: folder)
+            if !isKnown { unknown.insert(folder) }
+        }
         return unknown
+    }
+
+    private static func canList(_ folder: String) -> Bool {
+        guard let directory = opendir(folder) else { return false }
+        closedir(directory)
+        return true
+    }
+
+    private static func subfolders(of parent: String, createdBefore date: Date) -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: parent)) ?? []
+        return names.map { parent + "/" + $0 }.filter { path in
+            var info = stat()
+            guard lstat(path, &info) == 0 else { return false }
+            return FileDates(info).birth < date.timeIntervalSince1970
+        }
     }
 }
 

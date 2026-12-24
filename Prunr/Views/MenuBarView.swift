@@ -758,7 +758,7 @@ struct MenuBarView: View {
         case .permissions:
             onboardingCard(
                 title: "Allow access to your files",
-                subtitle: "So Prunr can measure every folder.",
+                subtitle: scanFolderName.accessReason,
                 icon: "lock.shield"
             ) {
                 VStack(spacing: 0) {

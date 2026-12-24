@@ -57,7 +57,7 @@ struct ChangeGroupRow: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([group.rowTitle, subtitle, spokenChangeAmount(group.netBytes)].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([group.rowTitle, subtitle(spoken: true), spokenChangeAmount(group.netBytes)].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(accessibilityHint)
         .accessibilityAddTraits(.isButton)
         .pathContextMenu(resolvedSoleItemPath, onShowInFinder: onReveal)
@@ -66,16 +66,8 @@ struct ChangeGroupRow: View {
         }
     }
 
-    private var splitText: String? {
-        FeedPage.soloPlace(of: group) == nil ? group.splitText : nil
-    }
-
-    private var subtitle: String? {
-        let since = EpisodeBuilder.sinceCaption(buildingSince: group.buildingSince, now: Date(), calendar: .current)
-        let path = FeedPage.soloPlace(of: group).flatMap { EpisodeBuilder.pathCaption(for: $0) }
-        let trash = EpisodeBuilder.trashCaption(isMovedToTrash: group.isMovedToTrash)
-        let parts = [since, trash, path, splitText].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    private func subtitle(spoken: Bool = false) -> String? {
+        group.caption(now: Date(), calendar: .current, spoken: spoken)
     }
 
     private var accessibilityHint: String {

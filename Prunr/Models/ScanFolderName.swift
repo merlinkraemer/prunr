@@ -33,6 +33,22 @@ struct ScanFolderName: Equatable {
         return "Photos, iCloud Drive, Mail and everything outside \(phrase)."
     }
 
+    /// What Full Disk Access opens in this folder.
+    private var protectedPlaces: String {
+        isHome || isWholeDisk ? "the Trash, Messages and Safari data" : "folders macOS protects"
+    }
+
+    /// Why setup asks for Full Disk Access.
+    var accessReason: String { "So Prunr can see \(protectedPlaces)." }
+
+    /// The Full Disk Access line in Settings. `isFolderBlocked`: macOS refuses
+    /// even the folder itself.
+    func accessDetail(isGranted: Bool, isFolderBlocked: Bool) -> String {
+        if isGranted { return "Lets Prunr see \(protectedPlaces) in \(phrase)." }
+        if isFolderBlocked { return "Prunr cannot read \(phrase)." }
+        return "Needed to see \(protectedPlaces) in \(phrase)."
+    }
+
     var displayPath: String {
         guard path.hasPrefix(homePath + "/") else { return path }
         return "~" + path.dropFirst(homePath.count)

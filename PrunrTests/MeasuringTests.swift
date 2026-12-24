@@ -254,6 +254,24 @@ final class MeasuringTests: PrunrTestCase {
         }
     }
 
+    func testAppMovedToTheTrashFromOutsideTheFolderIsNotGrowth() async throws {
+        try await withHome { home in
+            try home.write("Documents/notes.txt", units: 1)
+            try await home.scan()
+            try home.write(".Trash/Game.app/Contents/data.bin", units: 4)
+            try await home.watch(".Trash/Game.app")
+            var feed = try await home.feed()
+            XCTAssertEqual(feed, .nothing, "nothing grew: it came from the Applications folder")
+            let measured = try await home.measured()
+            XCTAssertEqual(measured, 5)
+
+            try home.delete(".Trash/Game.app")
+            try await home.watch(".Trash/Game.app")
+            feed = try await home.feed()
+            XCTAssertEqual(feed, Feed(week: -4, rows: ["Trash emptied -4"]))
+        }
+    }
+
     // MARK: - Update from an older version
 
     func testUpdateDoesNotReportWhatIsAlreadyInTheTrash() async throws {
@@ -341,6 +359,59 @@ final class MeasuringTests: PrunrTestCase {
             try await home.scan()
             let feed = try await home.feed()
             XCTAssertEqual(feed.week, 4)
+        }
+    }
+
+    /// The older version was refused these folders; access came before the
+    /// first scan of this one. The disk image was written to a moment ago.
+    func testUpdateAfterAccessDoesNotReportOldDocumentsOrContainers() async throws {
+        try await withHome { home in
+            try home.write("Movies/clip.mov", units: 1)
+            try home.write("Library/Application Support/com.apple.TCC/TCC.db", units: 1)
+            try home.write("Documents/archive.zip", units: 4)
+            try home.write("Library/Containers/com.docker.docker/Data/Docker.raw", units: 6)
+            try self.dateBeforeHistory(home.path("Library/Containers/com.docker.docker"))
+            try home.write("Library/Containers/com.known.app/Data/a.bin", units: 1)
+            try self.dateBeforeHistory(home.path("Library/Containers/com.known.app"))
+            try await self.seedOlderVersion(home, files: ["Movies/clip.mov", "Library/Containers/com.known.app/Data/a.bin"])
+            try self.setFileDates(
+                home.path("Library/Containers/com.docker.docker/Data/Docker.raw"),
+                birth: Date().addingTimeInterval(-60 * 86_400),
+                modified: Date()
+            )
+
+            try await home.watch("Library/Containers/com.docker.docker/Data/Docker.raw", "Documents")
+            var feed = try await home.feed()
+            XCTAssertEqual(feed, .nothing, "the watcher waits for the first scan")
+
+            try home.write("Library/Containers/com.known.app/Data/b.bin", units: 2)
+            try home.write("Library/Containers/com.new.app/Data/c.bin", units: 3)
+            try await home.scan()
+            feed = try await home.feed()
+            XCTAssertEqual(feed.week, 5, "what a known and a new app wrote is growth")
+            let measured = try await home.measured()
+            XCTAssertEqual(measured, 18)
+        }
+    }
+
+    func testUpdateDoesNotReportFoldersTheOldRulesLeftOut() async throws {
+        try await withHome { home in
+            try home.write("Documents/notes.txt", units: 1)
+            try home.write("dev/App/.build/derivedData/Build/Products/app.bin", units: 4)
+            try home.write("dev/shop/library/mail/data.bin", units: 2)
+            try await self.seedOlderVersion(home, files: ["Documents/notes.txt"])
+
+            try await home.watch("dev/App/.build/derivedData/Build/Products/app.bin", "dev/shop/library/mail")
+            try await home.scan()
+            var feed = try await home.feed()
+            XCTAssertEqual(feed, .nothing, "they were there before the update")
+            let measured = try await home.measured()
+            XCTAssertEqual(measured, 7, "but count in the sizes")
+
+            try home.write("dev/App/.build/derivedData/Build/Products/more.bin", units: 3)
+            try await home.watch("dev/App/.build/derivedData/Build/Products/more.bin")
+            feed = try await home.feed()
+            XCTAssertEqual(feed.week, 3)
         }
     }
 
@@ -462,5 +533,17 @@ final class MeasuringTests: PrunrTestCase {
         XCTAssertEqual(text("/Users/tester"), "Photos, iCloud Drive, Mail, apps, the system and other users.")
         XCTAssertEqual(text("/Users/tester/Movies"), "Photos, iCloud Drive, Mail and everything outside the Movies folder.")
         XCTAssertEqual(text("/"), "Photos, iCloud Drive, Mail and what macOS keeps private.")
+    }
+
+    func testAccessTextNamesWhatAccessOpens() {
+        let home = ScanFolderName(path: "/Users/tester", homePath: "/Users/tester")
+        XCTAssertEqual(home.accessReason, "So Prunr can see the Trash, Messages and Safari data.")
+        XCTAssertEqual(home.accessDetail(isGranted: true, isFolderBlocked: false), "Lets Prunr see the Trash, Messages and Safari data in your home folder.")
+        XCTAssertEqual(home.accessDetail(isGranted: false, isFolderBlocked: false), "Needed to see the Trash, Messages and Safari data in your home folder.")
+        XCTAssertEqual(home.accessDetail(isGranted: false, isFolderBlocked: true), "Prunr cannot read your home folder.")
+
+        let movies = ScanFolderName(path: "/Users/tester/Movies", homePath: "/Users/tester")
+        XCTAssertEqual(movies.accessReason, "So Prunr can see folders macOS protects.")
+        XCTAssertEqual(movies.accessDetail(isGranted: false, isFolderBlocked: false), "Needed to see folders macOS protects in the Movies folder.")
     }
 }

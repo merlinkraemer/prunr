@@ -265,7 +265,7 @@ private struct FolderSettingsTab: View {
     @State private var showingAppliedNotice = false
     @State private var applyStatusText = ""
     @State private var hasRequiredScanAccess: Bool? = nil
-    @State private var blockedScanAccessLocations: [String] = []
+    @State private var isFolderBlocked = false
     @State private var permissionRefreshTask: Task<Void, Never>? = nil
 
     private var isScanInProgress: Bool {
@@ -277,13 +277,7 @@ private struct FolderSettingsTab: View {
     }
 
     private var accessDetail: String {
-        guard hasRequiredScanAccess == false else {
-            return "Lets Prunr see the Trash, Messages and Safari data in \(folder.phrase)."
-        }
-        guard !blockedScanAccessLocations.isEmpty else {
-            return "Needed to see the Trash, Messages and Safari data in \(folder.phrase)."
-        }
-        return "Still blocked: \(blockedScanAccessLocations.prefix(4).joined(separator: ", "))"
+        folder.accessDetail(isGranted: hasRequiredScanAccess != false, isFolderBlocked: isFolderBlocked)
     }
 
     private var outsideFolderBytes: Int64 {
@@ -547,7 +541,7 @@ private struct FolderSettingsTab: View {
             let report = await permissionsService.evaluateScanScopeAccessAsync(scanRootURLs: roots)
             guard !Task.isCancelled else { return }
             hasRequiredScanAccess = report.isGranted
-            blockedScanAccessLocations = report.blockedLocations
+            isFolderBlocked = report.isRootBlocked
         }
     }
 

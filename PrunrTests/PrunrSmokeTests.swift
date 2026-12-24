@@ -1649,6 +1649,26 @@ final class PrunrSmokeTests: XCTestCase {
         XCTAssertTrue(ScanSkipRules.skipped("/Users/test/.Trash/a.bin", inVersion: 1))
         XCTAssertFalse(ScanSkipRules.skipped("/Users/test/.Trash/a.bin", inVersion: ScanSkipRules.version))
         XCTAssertFalse(ScanSkipRules.skipped("/Users/test/Movies/a.bin", inVersion: 1))
+        for path in [
+            "/Users/test/dev/App/.build/derivedData/Build/a.o",
+            "/Users/test/dev/shop/library/mail/a.php",
+            "/Users/test/dev/library/saved application state/a.bin"
+        ] {
+            XCTAssertFalse(skips(path), path)
+            XCTAssertTrue(ScanSkipRules.skipped(path, inVersion: 1), path)
+            XCTAssertFalse(ScanSkipRules.skipped(path, inVersion: ScanSkipRules.version), path)
+        }
+        XCTAssertTrue(skips("/Users/test/Library/Saved Application State/com.app.savedState/a"))
+        XCTAssertTrue(
+            ScanSkipRules.shouldSkip(path: "/Users/other/Library/Mail/V10/a.emlx", isDirectory: false, belowRoot: "/", ignoredNames: []),
+            "the Mail of every account"
+        )
+        XCTAssertTrue(ScanSkipRules.shouldSkip(
+            path: "/System/Volumes/Data/Users/other/Library/Mail/V10/a.emlx",
+            isDirectory: false,
+            belowRoot: "/",
+            ignoredNames: []
+        ))
         XCTAssertTrue(skips("/Users/test/Pictures/Photos Library.photoslibrary/x/y.jpg"))
         XCTAssertTrue(skips("/Users/test/Library/Mail/V10/a.emlx"))
         XCTAssertTrue(skips("/Users/test/Library/Mobile Documents/com~apple~CloudDocs/a.pdf"))
